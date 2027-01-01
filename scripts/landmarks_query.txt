@@ -1,0 +1,7 @@
+[out:json][timeout:90];
+(
+  way["historic"](18.553,73.780,18.564,73.792);
+  way["tourism"](18.553,73.780,18.564,73.792);
+  way["amenity"="place_of_worship"](18.553,73.780,18.564,73.792);
+);
+out geom;

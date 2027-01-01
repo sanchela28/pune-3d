@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.log
+# raw source data (large / regenerable)
+scripts/osm_raw.json
+scripts/landmarks_raw.json
+data/buildings_box.csv
