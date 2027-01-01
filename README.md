@@ -75,3 +75,4 @@ Also works on Vercel, GitHub Pages, Cloudflare Pages (base path is `./` so it ru
 Shaniwar Wada (fort: walls + battlements + bastions + gate), Lal Mahal (palace),
 and temples: Dagdusheth Ganpati, Amruteshwar, Peshwe Ganesh, Tulshibaug Ram, Batatya Maruti.
 Tip: `localhost:5190/?focus=shaniwar` jumps the camera to any landmark by name.
+# pune-3d
