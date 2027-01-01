@@ -50,6 +50,7 @@ python3 scripts/build_city.py
 - [x] **S2** — Attractive **textured buildings** (procedural facades: window grids, ground-floor shops, flat roofs, rooftop water tanks, 5 palettes) + one-command area switching (`build_area.sh`)
 - [x] **C1** — Life & motion: birds, plane, kites, traffic cars on real roads, a train on the rail line
 - [x] **C2** — Navigation: 🧭 Orbit · 🚶 **Walk (3rd-person character avatar** in kurta, WASD to walk, Shift to run, drag to orbit cam, scroll to zoom, animated limbs) · 🚗 Drive (chase-cam car) · 🎬 City Tour (auto landmark fly-through)
+- [x] **Mobile** — on-screen thumb **joystick** (bottom-left) drives Walk + Drive on touch devices; push far to run. `?touch=1` forces it on desktop for testing.
 - [x] **C3** — Time-of-day **Live / Day / Evening / Night** + **live weather** (Open-Meteo, free/no-key) with rain particles
 - [x] **C5** — **Search a place**, **Hindi/English** (full Devanagari UI), **Share** link, **Graphics** quality (High/Medium/Low)
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createCharacter } from './character.js';
+import { createJoystick } from './joystick.js';
 
 export function setupNavigation(scene, camera, controls, city) {
   let mode = 'orbit';
@@ -29,6 +30,7 @@ export function setupNavigation(scene, camera, controls, city) {
   // ---- character (3rd-person walk) ----
   const cc = createCharacter();
   cc.group.visible = false; scene.add(cc.group);
+  const joy = createJoystick();
   const walk = { x: cx, z: cz, camYaw: 0, camPitch: 0.35, facing: 0, dist: 7 };
   let dragging = false, lx = 0, ly = 0;
   const canvas = controls.domElement;
@@ -58,6 +60,7 @@ export function setupNavigation(scene, camera, controls, city) {
     controls.enabled = (m === 'orbit');
     car.visible = (m === 'drive');
     cc.group.visible = (m === 'walk');
+    joy.setVisible(m === 'walk' || m === 'drive');
     document.querySelectorAll('.navbtn').forEach(x => x.classList.toggle('on', x.dataset.m === m));
     if (m === 'walk') {
       walk.x = controls.target.x; walk.z = controls.target.z;
@@ -93,7 +96,7 @@ export function setupNavigation(scene, camera, controls, city) {
   const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
   function update(dt) {
     if (mode === 'walk') {
-      const run = keys['shift'];
+      const run = keys['shift'] || joy.magnitude > 0.85;
       const sp = (run ? 9 : 4.5) * dt;
       // camera-relative horizontal axes
       fwd.set(-Math.cos(walk.camYaw), 0, -Math.sin(walk.camYaw)); // toward where camera looks
@@ -103,10 +106,14 @@ export function setupNavigation(scene, camera, controls, city) {
       if (keys['s'] || keys['arrowdown']) mv.sub(fwd);
       if (keys['d'] || keys['arrowright']) mv.add(right);
       if (keys['a'] || keys['arrowleft']) mv.sub(right);
-      const moving = mv.lengthSq() > 0;
+      // joystick (touch): y = forward, x = strafe
+      if (joy.magnitude > 0.05) { mv.addScaledVector(fwd, joy.value.y); mv.addScaledVector(right, joy.value.x); }
+      const mag = Math.min(1, mv.length());
+      const moving = mag > 0.02;
       if (moving) {
         mv.normalize();
-        walk.x += mv.x * sp; walk.z += mv.z * sp;
+        const step = sp * mag;
+        walk.x += mv.x * step; walk.z += mv.z * step;
         walk.facing = Math.atan2(mv.z, mv.x);
       }
       // smooth turn to facing
@@ -121,13 +128,17 @@ export function setupNavigation(scene, camera, controls, city) {
       camera.position.lerp(new THREE.Vector3(walk.x + off.x, 1.3 + off.y, walk.z + off.z), Math.min(1, 10*dt));
       camera.lookAt(walk.x, 1.3, walk.z);
     } else if (mode === 'drive') {
-      const accel = 42, maxv = 70, steer = 1.9;
-      if (keys['w'] || keys['arrowup']) drive.speed += accel * dt;
-      else if (keys['s'] || keys['arrowdown']) drive.speed -= accel * dt;
+      const accel = 42, maxv = 70, steerRate = 1.9;
+      // throttle & steer from keyboard OR joystick
+      let throttle = (keys['w']||keys['arrowup']?1:0) - (keys['s']||keys['arrowdown']?1:0);
+      let steer = (keys['a']||keys['arrowleft']?1:0) - (keys['d']||keys['arrowright']?1:0);
+      if (joy.magnitude > 0.05) { throttle += joy.value.y; steer += -joy.value.x; }
+      throttle = Math.max(-1, Math.min(1, throttle));
+      steer = Math.max(-1, Math.min(1, steer));
+      if (throttle !== 0) drive.speed += accel * throttle * dt;
       else drive.speed *= (1 - 1.5 * dt);
       drive.speed = Math.max(-maxv*0.4, Math.min(maxv, drive.speed));
-      const turning = (keys['a']||keys['arrowleft']?1:0) - (keys['d']||keys['arrowright']?1:0);
-      drive.ang -= turning * steer * dt * (drive.speed >= 0 ? 1 : -1) * Math.min(1, Math.abs(drive.speed)/8);
+      drive.ang -= steer * steerRate * dt * (drive.speed >= 0 ? 1 : -1) * Math.min(1, Math.abs(drive.speed)/8);
       drive.x += Math.cos(drive.ang) * drive.speed * dt;
       drive.z += Math.sin(drive.ang) * drive.speed * dt;
       car.position.set(drive.x, 0, drive.z); car.rotation.y = -drive.ang;

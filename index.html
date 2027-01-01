@@ -98,6 +98,17 @@
       opacity: 0; pointer-events: none; transition: .25s;
     }
     #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    #joy {
+      position: fixed; left: 24px; bottom: 92px; z-index: 25;
+      width: 118px; height: 118px; border-radius: 50%; touch-action: none;
+      background: radial-gradient(circle, rgba(255,255,255,.10), rgba(12,16,24,.45));
+      border: 2px solid rgba(255,255,255,.22); backdrop-filter: blur(4px);
+    }
+    #joyknob {
+      position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px;
+      border-radius: 50%; background: rgba(255,178,77,.85); border: 2px solid rgba(255,255,255,.5);
+      box-shadow: 0 2px 8px rgba(0,0,0,.4); transition: transform .03s;
+    }
     @media (max-width: 760px) { #searchbox { width: 180px; top: 190px; } #tools { top: 96px; } }
     @media (max-width: 760px) {
       #hud { max-width: 200px; padding: 10px 12px; }
