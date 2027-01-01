@@ -22,7 +22,11 @@ An interactive 3D city explorer built with Three.js — explore real streets of 
 - **Share** — shareable URL with current view state
 - **Graphics quality** — High / Medium / Low settings
 - **Minimap** — 2D top-down overview
+- **Satellite-style ground** — procedurally painted aerial terrain with roads, parks, water, building patches, and noise grain
+- **Cinematic intro** — sweeping camera fly-in on page load with title overlay (skipped when using URL params)
 - **Gradient sky** — instanced trees, reflective water bodies, parks
+- **Seasonal events** — auto-detected Indian festivals: Diwali (diyas + string lights), Holi (color powder clouds), Monsoon (heavy rain + puddles), Republic/Independence Day (tricolor flags), Winter (fog + breath particles)
+- **Visitor counter** — localStorage-based visit tracking with welcome-back toast, EN/HI labels
 
 ## Run it
 
@@ -110,6 +114,10 @@ src/
   weather.js       — live weather + rain particles
   ui.js            — search, i18n, share, graphics quality
   sound.js         — procedural ambient audio (Web Audio API)
+  seasons.js       — seasonal events (Diwali, Holi, Monsoon, etc.)
+  visitors.js      — localStorage visitor counter
+  ground.js        — satellite-style procedural ground texture
+  intro.js         — cinematic camera fly-in on load
 scripts/
   build_city.py    — builds public/city.json from data files
   build_area.sh    — one command to switch to any Pune area

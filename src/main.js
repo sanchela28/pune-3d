@@ -9,8 +9,12 @@ import { buildTexturedBuildings } from './buildings.js';
 import { createLife } from './life.js';
 import { setupNavigation } from './navigation.js';
 import { setupWeather } from './weather.js';
-import { setupUI, I18N } from './ui.js';
+import { setupUI, I18N, toast } from './ui.js';
 import { setupSound } from './sound.js';
+import { createSeasons } from './seasons.js';
+import { setupVisitorCounter } from './visitors.js';
+import { createGroundTexture } from './ground.js';
+import { playIntro } from './intro.js';
 
 const canvas = document.getElementById('app');
 const loader = document.getElementById('loader');
@@ -53,7 +57,7 @@ function makeLabel(text, kind) {
   return new CSS2DObject(el);
 }
 
-let poiLabels = [], lmkLabels = [], minimap = null, nightLights = null, life = null, nav = null, weather = null, sound = null;
+let poiLabels = [], lmkLabels = [], minimap = null, nightLights = null, life = null, nav = null, weather = null, sound = null, seasons = null;
 let timeMode = 'day';
 const clock = new THREE.Clock();
 
@@ -156,15 +160,17 @@ async function build() {
   const city = await (await fetch('./city.json')).json();
   const c = city.meta.counts;
 
-  // GROUND
+  // GROUND (satellite-style procedural texture)
+  loadmsg.textContent = 'painting terrain…';
   const b = city.meta.bounds;
   const pad = 400;
   const gw = (b.maxx - b.minx) + pad * 2;
   const gd = (b.maxz - b.minz) + pad * 2;
   const cx = (b.maxx + b.minx) / 2, cz = (b.maxz + b.minz) / 2;
+  const groundTex = createGroundTexture(city);
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(gw, gd),
-    new THREE.MeshStandardMaterial({ color: '#141a24', roughness: 1 })
+    new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.92 })
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(cx, -0.1, cz);
@@ -292,9 +298,39 @@ async function build() {
   // C4: procedural ambient sound
   sound = setupSound();
 
-  // reveal
+  // C7: seasonal events
+  seasons = createSeasons(scene, city, camera);
+  const currentEvent = seasons.getCurrentEvent();
+  if (currentEvent) {
+    const badge = document.createElement('div');
+    badge.id = 'seasonbadge';
+    badge.dataset.event = currentEvent;
+    badge.textContent = I18N.en[currentEvent] || currentEvent;
+    document.body.appendChild(badge);
+  }
+
+  // C7: visitor counter
+  const vis = setupVisitorCounter();
+  const visEl = document.createElement('div');
+  visEl.id = 'visitorcount';
+  visEl.dataset.count = vis.count;
+  visEl.innerHTML = `👥 <b>${vis.count}</b> ${I18N.en.visitors}`;
+  document.body.appendChild(visEl);
+  if (vis.isReturn) {
+    const vLang = new URLSearchParams(location.search).get('lang') === 'hi' ? 'hi' : 'en';
+    setTimeout(() => toast(I18N[vLang].welcomeBack), 1200);
+  }
+
+  // reveal + cinematic intro
   loader.style.opacity = '0';
-  setTimeout(() => (loader.style.display = 'none'), 650);
+  setTimeout(() => {
+    loader.style.display = 'none';
+    const params = new URLSearchParams(location.search);
+    const skipIntro = params.get('focus') || params.get('mode') || params.get('road');
+    if (!skipIntro) {
+      playIntro(camera, controls, city, () => {});
+    }
+  }, 650);
 }
 
 // ---------- WASD fly ----------
@@ -339,6 +375,7 @@ function animate() {
   if (life) life.update(dt, el);
   if (weather) weather.update(dt);
   if (sound && nav) sound.update(dt, nav.mode, nav.driveSpeed, nav.walkMoving, nav.walkRunning);
+  if (seasons) seasons.update(dt, el);
   updateLabels();
   renderer.render(scene, camera);
   labelRenderer.render(scene, camera);

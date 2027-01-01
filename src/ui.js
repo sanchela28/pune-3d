@@ -10,6 +10,10 @@ export const I18N = {
     water: 'water', landmarks: 'landmarks', places: 'places',
     share: '🔗 Share', graphics: '⚙️ Graphics', langBtn: 'हिंदी', copied: 'Link copied!',
     sound: '🔊 Sound', soundOff: '🔇 Mute',
+    visitors: 'visitors', welcomeBack: 'Welcome back!',
+    diwali: '🪔 Diwali', holi: '🎨 Holi', monsoon: '🌧️ Monsoon',
+    'republic-day': '🇮🇳 Republic Day', 'independence-day': '🇮🇳 Independence Day',
+    winter: '❄️ Winter',
   },
   hi: {
     title: '🚩 पुणे 3D',
@@ -21,10 +25,14 @@ export const I18N = {
     water: 'जल', landmarks: 'स्थल', places: 'स्थान',
     share: '🔗 शेयर', graphics: '⚙️ ग्राफ़िक्स', langBtn: 'English', copied: 'लिंक कॉपी हो गया!',
     sound: '🔊 ध्वनि', soundOff: '🔇 म्यूट',
+    visitors: 'आगंतुक', welcomeBack: 'पुनः स्वागत!',
+    diwali: '🪔 दिवाली', holi: '🎨 होली', monsoon: '🌧️ मानसून',
+    'republic-day': '🇮🇳 गणतंत्र दिवस', 'independence-day': '🇮🇳 स्वतंत्रता दिवस',
+    winter: '❄️ सर्दी',
   },
 };
 
-function toast(msg) {
+export function toast(msg) {
   let t = document.getElementById('toast');
   if (!t) { t = document.createElement('div'); t.id = 'toast'; document.body.appendChild(t); }
   t.textContent = msg; t.classList.add('show');
@@ -112,6 +120,10 @@ export function setupUI(ctx) {
     langBtn.textContent = d.langBtn;
     const soundEl = document.getElementById('soundbtn');
     if (soundEl) soundEl.textContent = soundEl.textContent.includes('🔇') ? d.soundOff : d.sound;
+    const seasonEl = document.getElementById('seasonbadge');
+    if (seasonEl && seasonEl.dataset.event) seasonEl.textContent = d[seasonEl.dataset.event] || '';
+    const visEl = document.getElementById('visitorcount');
+    if (visEl) visEl.innerHTML = `👥 <b>${visEl.dataset.count}</b> ${d.visitors}`;
     if (onLang) onLang(lang);
   }
   langBtn.onclick = () => { lang = lang === 'en' ? 'hi' : 'en'; applyLang(); };

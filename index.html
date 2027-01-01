@@ -109,7 +109,37 @@
       border-radius: 50%; background: rgba(255,178,77,.85); border: 2px solid rgba(255,255,255,.5);
       box-shadow: 0 2px 8px rgba(0,0,0,.4); transition: transform .03s;
     }
-    @media (max-width: 760px) { #searchbox { width: 180px; top: 190px; } #tools { top: 96px; } }
+    #intro-overlay {
+      position: fixed; inset: 0; z-index: 45; display: none;
+      flex-direction: column; align-items: center; justify-content: center;
+      pointer-events: none; background: transparent;
+    }
+    #intro-overlay h2 {
+      font-size: 42px; font-weight: 800; letter-spacing: 1px;
+      color: rgba(255,255,255,.85); text-shadow: 0 4px 30px rgba(0,0,0,.7), 0 1px 4px rgba(0,0,0,.5);
+    }
+    #intro-overlay h2 span { color: #ff9a2e; }
+    #intro-overlay .intro-sub {
+      margin-top: 8px; font-size: 14px; font-weight: 500;
+      color: rgba(255,255,255,.55); letter-spacing: 2px; text-transform: uppercase;
+      text-shadow: 0 2px 12px rgba(0,0,0,.5);
+    }
+    @media (max-width: 760px) {
+      #intro-overlay h2 { font-size: 26px; }
+      #intro-overlay .intro-sub { font-size: 11px; }
+    }
+    #seasonbadge {
+      position: fixed; top: 140px; right: 16px; z-index: 20; font-size: 12.5px; font-weight: 700;
+      color: #ffe0a0; padding: 6px 12px; background: rgba(12,16,24,.66); backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,200,80,.35); border-radius: 10px;
+    }
+    #visitorcount {
+      position: fixed; bottom: 16px; right: 16px; z-index: 20; font-size: 12px; font-weight: 600;
+      color: #c7d4e6; padding: 6px 12px; background: rgba(12,16,24,.62); backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,.10); border-radius: 10px;
+    }
+    #visitorcount b { color: #ffb24d; font-variant-numeric: tabular-nums; }
+    @media (max-width: 760px) { #searchbox { width: 180px; top: 190px; } #tools { top: 96px; } #seasonbadge { top: 130px; } }
     @media (max-width: 760px) {
       #hud { max-width: 200px; padding: 10px 12px; }
       #hud h1 { font-size: 13px; }
@@ -127,6 +157,10 @@
     <div class="sub">Central Pune · Shaniwar Wada · Kasba Peth</div>
     <div class="stats" id="stats">loading…</div>
     <div class="help">🖱️ Drag to orbit · Scroll to zoom · Right-drag to pan<br/>⌨️ W/A/S/D to fly</div>
+  </div>
+  <div id="intro-overlay">
+    <h2>Pune in <span>3D</span></h2>
+    <div class="intro-sub">Explore the city</div>
   </div>
   <div id="loader">
     <div class="title">Pune in <span>3D</span></div>
