@@ -1,6 +1,13 @@
 // Fast building collision via a rasterized occupancy grid.
 // blocked(x,z) -> true if that world point is inside a building/landmark.
 export function createCollision(city) {
+  // full-city mode: skip collision (102K buildings across 25km = grid too large)
+  if (city.meta.full_city) {
+    return {
+      blocked() { return false; },
+      nearestFree(x, z) { return { x, z }; },
+    };
+  }
   const b = city.meta.bounds, pad = 60, CELL = 2;
   const minx = b.minx - pad, minz = b.minz - pad;
   const w = (b.maxx - b.minx) + pad * 2, d = (b.maxz - b.minz) + pad * 2;

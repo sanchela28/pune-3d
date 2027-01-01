@@ -256,65 +256,10 @@ function setupTricolor(scene, city) {
 
 // ---- WINTER: fog + warm tint + breath particles ----
 function setupWinter(scene, city, camera) {
-  const b = city.meta.bounds;
-  const origFogNear = scene.fog.near, origFogFar = scene.fog.far;
-  scene.fog.near = Math.max(200, origFogNear - 300);
-  scene.fog.far = Math.max(800, origFogFar - 600);
+  scene.fog.near = Math.max(200, scene.fog.near - 300);
+  scene.fog.far = Math.max(800, scene.fog.far - 600);
 
-  // breath particles near camera (visible in walk mode)
-  const N = 30;
-  const pos = new Float32Array(N * 3);
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  const mat = new THREE.PointsMaterial({
-    color: '#dde8f0', size: 1.2, transparent: true, opacity: 0.35,
-    depthWrite: false, blending: THREE.AdditiveBlending,
-  });
-  const breath = new THREE.Points(geo, mat);
-  scene.add(breath);
-
-  const velocities = [];
-  for (let i = 0; i < N; i++) {
-    velocities.push({ vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0 });
-  }
-  let spawnTimer = 0;
-
-  return {
-    update(dt, el) {
-      spawnTimer -= dt;
-      const p = geo.attributes.position.array;
-
-      // spawn new breath particles from camera position
-      if (spawnTimer <= 0) {
-        for (let i = 0; i < N; i++) {
-          if (velocities[i].life <= 0) {
-            p[i * 3] = camera.position.x + (Math.random() - 0.5) * 2;
-            p[i * 3 + 1] = camera.position.y - 0.5;
-            p[i * 3 + 2] = camera.position.z + (Math.random() - 0.5) * 2;
-            velocities[i].vx = (Math.random() - 0.5) * 0.5;
-            velocities[i].vy = 0.3 + Math.random() * 0.3;
-            velocities[i].vz = (Math.random() - 0.5) * 0.5;
-            velocities[i].life = velocities[i].maxLife = 1.5 + Math.random();
-            spawnTimer = 0.15;
-            break;
-          }
-        }
-      }
-
-      for (let i = 0; i < N; i++) {
-        const v = velocities[i];
-        if (v.life > 0) {
-          v.life -= dt;
-          p[i * 3] += v.vx * dt;
-          p[i * 3 + 1] += v.vy * dt;
-          p[i * 3 + 2] += v.vz * dt;
-        } else {
-          p[i * 3 + 1] = -100;
-        }
-      }
-      geo.attributes.position.needsUpdate = true;
-    },
-  };
+  return { update() {} };
 }
 
 export function createSeasons(scene, city, camera) {

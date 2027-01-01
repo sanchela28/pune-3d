@@ -41,7 +41,8 @@ export function createLife(scene, city) {
   const okTypes = new Set(['trunk','primary','secondary','tertiary','residential','living_street','unclassified']);
   const roads = city.roads.filter(r => okTypes.has(r.t) && r.pts.length >= 2);
   const cars = [];
-  const N_CARS = Math.min(70, roads.length * 2);
+  const isFullCity = !!city.meta.full_city;
+  const N_CARS = isFullCity ? Math.min(200, roads.length) : Math.min(70, roads.length * 2);
   for (let i = 0; i < N_CARS; i++) {
     const r = roads[(Math.random()*roads.length)|0];
     const p = new Path(r.pts); if (p.total < 25) continue;

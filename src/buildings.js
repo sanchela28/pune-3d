@@ -73,7 +73,53 @@ function toMesh(b, mat) {
   return m;
 }
 
+// Full-city mode: 100K+ simplified box buildings via InstancedMesh
+function buildCityBuildings(scene, city) {
+  const blds = city.buildings;
+  const N = blds.length;
+  const geo = new THREE.BoxGeometry(1, 1, 1);
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.85, metalness: 0.1 });
+  const mesh = new THREE.InstancedMesh(geo, mat, N);
+  mesh.castShadow = false;
+  mesh.receiveShadow = true;
+
+  const M = new THREE.Matrix4();
+  const col = new THREE.Color();
+  const palettes = [
+    { lo: '#c4b8a0', hi: '#a09480' },
+    { lo: '#b0bcc8', hi: '#7a8a9a' },
+    { lo: '#c8a888', hi: '#9a7a60' },
+    { lo: '#d8d6cc', hi: '#a8a69c' },
+    { lo: '#8898a8', hi: '#5a6a7a' },
+  ];
+
+  for (let i = 0; i < N; i++) {
+    const b = blds[i]; // [cx, cz, w, d, h]
+    const cx = b[0], cz = b[1], w = b[2], d = b[3], h = b[4];
+    M.makeScale(w, h, d);
+    M.setPosition(cx, h / 2, cz);
+    mesh.setMatrixAt(i, M);
+
+    const p = palettes[i % palettes.length];
+    const t = Math.min(1, h / 45);
+    col.set(p.lo).lerp(new THREE.Color(p.hi), t);
+    col.multiplyScalar(0.85 + (((i * 7) % 100) / 100) * 0.3);
+    mesh.setColorAt(i, col);
+  }
+
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  scene.add(mesh);
+  return mesh;
+}
+
 export function buildTexturedBuildings(scene, city) {
+  // full-city mode: simplified box array
+  if (city.meta.full_city && Array.isArray(city.buildings[0])) {
+    return buildCityBuildings(scene, city);
+  }
+
+  // original textured facade mode for small areas
   const upper = STYLES.map(bucket), ground = STYLES.map(bucket);
   const roofPos = [], roofCol = [];
   const tankPos = [], tankCol = [];

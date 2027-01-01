@@ -8,7 +8,8 @@ export function createGroundTexture(city) {
   const g = canvas.getContext('2d');
 
   const b = city.meta.bounds;
-  const pad = 400;
+  const isFullCity = !!city.meta.full_city;
+  const pad = isFullCity ? 2000 : 400;
   const worldW = (b.maxx - b.minx) + pad * 2;
   const worldH = (b.maxz - b.minz) + pad * 2;
   const ox = (b.minx + b.maxx) / 2 - worldW / 2;
@@ -33,16 +34,18 @@ export function createGroundTexture(city) {
   g.putImageData(imgData, 0, 0);
 
   // residential/built blocks — slightly darker patches around buildings
-  g.fillStyle = 'rgba(60, 48, 35, 0.25)';
-  for (const bld of city.buildings) {
-    if (!bld.fp || bld.fp.length < 3) continue;
-    g.beginPath();
-    bld.fp.forEach(([x, z], i) => {
-      const cx = toX(x), cy = toY(z);
-      i === 0 ? g.moveTo(cx, cy) : g.lineTo(cx, cy);
-    });
-    g.closePath();
-    g.fill();
+  if (!isFullCity) {
+    g.fillStyle = 'rgba(60, 48, 35, 0.25)';
+    for (const bld of city.buildings) {
+      if (!bld.f || bld.f.length < 3) continue;
+      g.beginPath();
+      bld.f.forEach(([x, z], i) => {
+        const px = toX(x), py = toY(z);
+        i === 0 ? g.moveTo(px, py) : g.lineTo(px, py);
+      });
+      g.closePath();
+      g.fill();
+    }
   }
 
   // parks — green patches
@@ -93,32 +96,51 @@ export function createGroundTexture(city) {
   g.lineCap = 'round';
   g.lineJoin = 'round';
 
-  // road outlines (slightly wider, darker)
-  g.strokeStyle = '#1a1a1a';
-  for (const road of city.roads) {
-    if (!road.pts || road.pts.length < 2) continue;
-    const w = (roadTypes[road.t] || 1.5) * (SIZE / worldW) * 1.4;
-    g.lineWidth = w;
-    g.beginPath();
-    road.pts.forEach(([x, z], i) => {
-      const cx = toX(x), cy = toY(z);
-      i === 0 ? g.moveTo(cx, cy) : g.lineTo(cx, cy);
-    });
-    g.stroke();
+  // road outlines (skip for full city — too many)
+  if (!isFullCity) {
+    g.strokeStyle = '#1a1a1a';
+    for (const road of city.roads) {
+      if (!road.pts || road.pts.length < 2) continue;
+      const w = (roadTypes[road.t] || 1.5) * (SIZE / worldW) * 1.4;
+      g.lineWidth = w;
+      g.beginPath();
+      road.pts.forEach(([x, z], i) => {
+        const px = toX(x), py = toY(z);
+        i === 0 ? g.moveTo(px, py) : g.lineTo(px, py);
+      });
+      g.stroke();
+    }
   }
 
-  // road fill
+  // road fill (only major roads for full city)
   g.strokeStyle = '#3d3d3d';
+  const majorTypes = new Set(['motorway','trunk','primary','secondary','tertiary']);
   for (const road of city.roads) {
     if (!road.pts || road.pts.length < 2) continue;
+    if (isFullCity && !majorTypes.has(road.t)) continue;
     const w = (roadTypes[road.t] || 1.5) * (SIZE / worldW);
     g.lineWidth = w;
     g.beginPath();
     road.pts.forEach(([x, z], i) => {
-      const cx = toX(x), cy = toY(z);
-      i === 0 ? g.moveTo(cx, cy) : g.lineTo(cx, cy);
+      const px = toX(x), py = toY(z);
+      i === 0 ? g.moveTo(px, py) : g.lineTo(px, py);
     });
     g.stroke();
+  }
+
+  // runways (airport)
+  if (city.runways) {
+    g.strokeStyle = '#5a5e66';
+    g.lineWidth = 8;
+    for (const rw of city.runways) {
+      if (!rw.pts || rw.pts.length < 2) continue;
+      g.beginPath();
+      rw.pts.forEach(([x, z], i) => {
+        const px = toX(x), py = toY(z);
+        i === 0 ? g.moveTo(px, py) : g.lineTo(px, py);
+      });
+      g.stroke();
+    }
   }
 
   // rail lines — brown dashed

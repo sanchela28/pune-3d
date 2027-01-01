@@ -86,13 +86,21 @@ function softDot() {
 export function createNightLights(scene, city) {
   const pos = [], col = [];
   const warm = [new THREE.Color('#ffd79a'), new THREE.Color('#ffcf8a'), new THREE.Color('#fff0c0')];
+  const isFullCity = !!city.meta.full_city;
+  // for full city, sample ~5% of buildings to keep light count reasonable
+  const sampleRate = isFullCity ? 0.05 : 0.55;
   for (const b of city.buildings) {
-    if (Math.random() > 0.55) continue;
-    const f = b.f; const cx = f.reduce((s, p) => s + p[0], 0) / f.length;
-    const cz = f.reduce((s, p) => s + p[1], 0) / f.length;
-    const lights = 1 + Math.floor(Math.random() * 3);
+    if (Math.random() > sampleRate) continue;
+    let cx, cz, h;
+    if (Array.isArray(b) && b.length === 5) {
+      cx = b[0]; cz = b[1]; h = b[4];
+    } else {
+      const f = b.f; cx = f.reduce((s, p) => s + p[0], 0) / f.length;
+      cz = f.reduce((s, p) => s + p[1], 0) / f.length; h = b.h;
+    }
+    const lights = isFullCity ? 1 : 1 + Math.floor(Math.random() * 3);
     for (let i = 0; i < lights; i++) {
-      pos.push(cx + (Math.random() - 0.5) * 6, 3 + Math.random() * (b.h - 1), cz + (Math.random() - 0.5) * 6);
+      pos.push(cx + (Math.random() - 0.5) * 6, 3 + Math.random() * (h - 1), cz + (Math.random() - 0.5) * 6);
       const w = warm[(Math.random() * warm.length) | 0];
       col.push(w.r, w.g, w.b);
     }

@@ -58,7 +58,7 @@ function makeLabel(text, kind) {
 }
 
 let poiLabels = [], lmkLabels = [], minimap = null, nightLights = null, life = null, nav = null, weather = null, sound = null, seasons = null;
-let timeMode = 'day';
+let timeMode = 'day', city_isFullCity = false;
 const clock = new THREE.Clock();
 
 const TIME_PRESETS = {
@@ -159,11 +159,26 @@ async function build() {
   loadmsg.textContent = 'loading data…';
   const city = await (await fetch('./city.json')).json();
   const c = city.meta.counts;
+  const isFullCity = !!city.meta.full_city;
+  city_isFullCity = isFullCity;
 
-  // GROUND (satellite-style procedural texture)
+  // adjust scene for full-city scale
+  if (isFullCity) {
+    scene.fog.near = 4000; scene.fog.far = 18000;
+    renderer.shadowMap.enabled = false;
+    controls.maxDistance = 20000;
+    camera.far = 30000; camera.updateProjectionMatrix();
+    // update TIME_PRESETS fog distances for full city
+    for (const k of Object.keys(TIME_PRESETS)) {
+      TIME_PRESETS[k].fogN = Math.max(TIME_PRESETS[k].fogN, 3000);
+      TIME_PRESETS[k].fogF = Math.max(TIME_PRESETS[k].fogF, 16000);
+    }
+  }
+
+  // GROUND
   loadmsg.textContent = 'painting terrain…';
   const b = city.meta.bounds;
-  const pad = 400;
+  const pad = isFullCity ? 2000 : 400;
   const gw = (b.maxx - b.minx) + pad * 2;
   const gd = (b.maxz - b.minz) + pad * 2;
   const cx = (b.maxx + b.minx) / 2, cz = (b.maxz + b.minz) / 2;
@@ -174,27 +189,40 @@ async function build() {
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(cx, -0.1, cz);
-  ground.receiveShadow = true;
+  ground.receiveShadow = !isFullCity;
   scene.add(ground);
   controls.target.set(cx, 0, cz);
-  camera.position.set(cx + 320, 360, cz + 480);
+  camera.position.set(cx + (isFullCity ? 3000 : 320), isFullCity ? 4000 : 360, cz + (isFullCity ? 4500 : 480));
 
   // BUILDINGS (procedural textured facades — windows, shops, roofs, tanks)
   loadmsg.textContent = 'raising ' + c.buildings + ' buildings…';
   buildTexturedBuildings(scene, city);
 
-  // ROADS
-  loadmsg.textContent = 'laying roads…';
-  const roadGeos = city.roads.map(r => roadRibbon(r.pts, r.w, 0.15)).filter(Boolean);
-  if (roadGeos.length) {
-    const rm = mergeGeometries(roadGeos, false);
-    scene.add(new THREE.Mesh(rm, new THREE.MeshStandardMaterial({ color: '#2b3340', roughness: 1 })));
+  // ROADS (batch in chunks for large datasets)
+  loadmsg.textContent = 'laying ' + c.roads + ' roads…';
+  const roadMat = new THREE.MeshStandardMaterial({ color: '#2b3340', roughness: 1 });
+  const CHUNK = 5000;
+  for (let i = 0; i < city.roads.length; i += CHUNK) {
+    const slice = city.roads.slice(i, i + CHUNK);
+    const geos = slice.map(r => roadRibbon(r.pts, r.w, 0.15)).filter(Boolean);
+    if (geos.length) {
+      const rm = mergeGeometries(geos, false);
+      scene.add(new THREE.Mesh(rm, roadMat));
+    }
   }
   // RAILS
   const railGeos = city.rails.map(r => roadRibbon(r.pts, 3, 0.2)).filter(Boolean);
   if (railGeos.length) {
     const rm = mergeGeometries(railGeos, false);
     scene.add(new THREE.Mesh(rm, new THREE.MeshStandardMaterial({ color: '#4a3b2a', roughness: 1 })));
+  }
+  // RUNWAYS (airport)
+  if (city.runways && city.runways.length) {
+    const rwGeos = city.runways.map(r => roadRibbon(r.pts, r.w, 0.3)).filter(Boolean);
+    if (rwGeos.length) {
+      const rm = mergeGeometries(rwGeos, false);
+      scene.add(new THREE.Mesh(rm, new THREE.MeshStandardMaterial({ color: '#4a4e56', roughness: 0.7 })));
+    }
   }
   // WATER
   const waterGeos = city.water.map(w => areaShape(w.pts, 0.25)).filter(Boolean);
@@ -209,12 +237,16 @@ async function build() {
     scene.add(new THREE.Mesh(pm, new THREE.MeshStandardMaterial({ color: '#24402a', roughness: 1 })));
   }
 
-  // POI labels (subtle dot + name)
+  // POI labels (subtle dot + name) — limit count for full city
+  const importantPOIs = new Set(['hospital','university','college','station','aerodrome','place_of_worship']);
+  const filteredPois = isFullCity
+    ? city.pois.filter(p => importantPOIs.has(p.k))
+    : city.pois;
   const poiGeo = new THREE.SphereGeometry(0.7, 6, 6);
   const poiMat = new THREE.MeshBasicMaterial({ color: '#ffb24d' });
-  const poiDots = new THREE.InstancedMesh(poiGeo, poiMat, city.pois.length);
+  const poiDots = new THREE.InstancedMesh(poiGeo, poiMat, filteredPois.length);
   const _m = new THREE.Matrix4();
-  city.pois.forEach((p, i) => {
+  filteredPois.forEach((p, i) => {
     _m.setPosition(p.x, 6, p.z);
     poiDots.setMatrixAt(i, _m);
     const lab = makeLabel(p.n, 'poi');
@@ -338,7 +370,7 @@ const keys = {};
 addEventListener('keydown', e => (keys[e.key.toLowerCase()] = true));
 addEventListener('keyup', e => (keys[e.key.toLowerCase()] = false));
 function fly() {
-  const sp = 6;
+  const sp = city_isFullCity ? 40 : 6;
   const dir = new THREE.Vector3();
   camera.getWorldDirection(dir);
   const right = new THREE.Vector3().crossVectors(dir, camera.up).normalize();

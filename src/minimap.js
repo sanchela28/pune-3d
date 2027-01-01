@@ -24,9 +24,15 @@ export function createMinimap(city) {
   bc.fillStyle = '#0b1018'; bc.fillRect(0, 0, size, size);
   // buildings
   bc.fillStyle = 'rgba(150,170,200,.28)';
-  for (const bd of city.buildings) {
-    const [px, pz] = toPx(bd.f[0][0], bd.f[0][1]);
-    bc.fillRect(px, pz, 1.3, 1.3);
+  const isFullCity = !!city.meta.full_city;
+  const bldStep = isFullCity ? 5 : 1; // sample every Nth building for full city
+  for (let i = 0; i < city.buildings.length; i += bldStep) {
+    const bd = city.buildings[i];
+    let bx, bz;
+    if (Array.isArray(bd) && bd.length === 5) { bx = bd[0]; bz = bd[1]; }
+    else { bx = bd.f[0][0]; bz = bd.f[0][1]; }
+    const [px, pz] = toPx(bx, bz);
+    bc.fillRect(px, pz, isFullCity ? 0.8 : 1.3, isFullCity ? 0.8 : 1.3);
   }
   // roads
   bc.strokeStyle = 'rgba(120,140,170,.5)'; bc.lineWidth = 0.7;
