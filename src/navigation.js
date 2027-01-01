@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { createCharacter } from './character.js';
 import { createJoystick } from './joystick.js';
+import { createCollision } from './collision.js';
 
 export function setupNavigation(scene, camera, controls, city) {
   let mode = 'orbit';
@@ -31,6 +32,7 @@ export function setupNavigation(scene, camera, controls, city) {
   const cc = createCharacter();
   cc.group.visible = false; scene.add(cc.group);
   const joy = createJoystick();
+  const coll = createCollision(city);
   const walk = { x: cx, z: cz, camYaw: 0, camPitch: 0.35, facing: 0, dist: 7 };
   let dragging = false, lx = 0, ly = 0;
   const canvas = controls.domElement;
@@ -63,7 +65,8 @@ export function setupNavigation(scene, camera, controls, city) {
     joy.setVisible(m === 'walk' || m === 'drive');
     document.querySelectorAll('.navbtn').forEach(x => x.classList.toggle('on', x.dataset.m === m));
     if (m === 'walk') {
-      walk.x = controls.target.x; walk.z = controls.target.z;
+      const f = coll.nearestFree(controls.target.x, controls.target.z);
+      walk.x = f.x; walk.z = f.z;
       const d = new THREE.Vector3(); camera.getWorldDirection(d);
       walk.camYaw = Math.atan2(-d.z, -d.x); walk.facing = Math.atan2(d.z, d.x);
       cc.group.position.set(walk.x, 0, walk.z); cc.group.rotation.y = -walk.facing;
@@ -73,7 +76,8 @@ export function setupNavigation(scene, camera, controls, city) {
       camera.position.set(walk.x + off.x, 1.3 + off.y, walk.z + off.z);
       camera.lookAt(walk.x, 1.3, walk.z);
     } else if (m === 'drive') {
-      drive.x = controls.target.x; drive.z = controls.target.z; drive.ang = 0; drive.speed = 0;
+      const f = coll.nearestFree(controls.target.x, controls.target.z);
+      drive.x = f.x; drive.z = f.z; drive.ang = 0; drive.speed = 0;
     } else if (m === 'tour') {
       tour.i = 0; tour.t = tour.dur; tour.from.copy(camera.position);
       tour.fromT.copy(controls.target);
@@ -113,7 +117,13 @@ export function setupNavigation(scene, camera, controls, city) {
       if (moving) {
         mv.normalize();
         const step = sp * mag;
-        walk.x += mv.x * step; walk.z += mv.z * step;
+        const nx = walk.x + mv.x * step, nz = walk.z + mv.z * step;
+        // collision with wall-sliding
+        if (!coll.blocked(nx, nz)) { walk.x = nx; walk.z = nz; }
+        else {
+          if (!coll.blocked(nx, walk.z)) walk.x = nx;
+          if (!coll.blocked(walk.x, nz)) walk.z = nz;
+        }
         walk.facing = Math.atan2(mv.z, mv.x);
       }
       // smooth turn to facing
@@ -139,8 +149,14 @@ export function setupNavigation(scene, camera, controls, city) {
       else drive.speed *= (1 - 1.5 * dt);
       drive.speed = Math.max(-maxv*0.4, Math.min(maxv, drive.speed));
       drive.ang -= steer * steerRate * dt * (drive.speed >= 0 ? 1 : -1) * Math.min(1, Math.abs(drive.speed)/8);
-      drive.x += Math.cos(drive.ang) * drive.speed * dt;
-      drive.z += Math.sin(drive.ang) * drive.speed * dt;
+      const ndx = drive.x + Math.cos(drive.ang) * drive.speed * dt;
+      const ndz = drive.z + Math.sin(drive.ang) * drive.speed * dt;
+      if (!coll.blocked(ndx, ndz)) { drive.x = ndx; drive.z = ndz; }
+      else {
+        if (!coll.blocked(ndx, drive.z)) drive.x = ndx;
+        else if (!coll.blocked(drive.x, ndz)) drive.z = ndz;
+        else drive.speed = 0; // hit a wall head-on
+      }
       car.position.set(drive.x, 0, drive.z); car.rotation.y = -drive.ang;
       fwd.set(Math.cos(drive.ang), 0, Math.sin(drive.ang));
       const want = tmp.set(drive.x, 0, drive.z).addScaledVector(fwd, -13); want.y = 7;
