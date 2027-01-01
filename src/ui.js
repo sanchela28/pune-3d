@@ -9,6 +9,7 @@ export const I18N = {
     buildings: 'buildings', roads: 'roads', rail: 'rail', parks: 'parks',
     water: 'water', landmarks: 'landmarks', places: 'places',
     share: '🔗 Share', graphics: '⚙️ Graphics', langBtn: 'हिंदी', copied: 'Link copied!',
+    sound: '🔊 Sound', soundOff: '🔇 Mute',
   },
   hi: {
     title: '🚩 पुणे 3D',
@@ -19,6 +20,7 @@ export const I18N = {
     buildings: 'इमारतें', roads: 'सड़कें', rail: 'रेल', parks: 'उद्यान',
     water: 'जल', landmarks: 'स्थल', places: 'स्थान',
     share: '🔗 शेयर', graphics: '⚙️ ग्राफ़िक्स', langBtn: 'English', copied: 'लिंक कॉपी हो गया!',
+    sound: '🔊 ध्वनि', soundOff: '🔇 म्यूट',
   },
 };
 
@@ -108,6 +110,8 @@ export function setupUI(ctx) {
     document.querySelectorAll('.timebtn').forEach(b => { if (d[b.dataset.t]) b.textContent = d[b.dataset.t]; });
     shareBtn.textContent = d.share;
     langBtn.textContent = d.langBtn;
+    const soundEl = document.getElementById('soundbtn');
+    if (soundEl) soundEl.textContent = soundEl.textContent.includes('🔇') ? d.soundOff : d.sound;
     if (onLang) onLang(lang);
   }
   langBtn.onclick = () => { lang = lang === 'en' ? 'hi' : 'en'; applyLang(); };

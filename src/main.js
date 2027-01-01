@@ -10,6 +10,7 @@ import { createLife } from './life.js';
 import { setupNavigation } from './navigation.js';
 import { setupWeather } from './weather.js';
 import { setupUI, I18N } from './ui.js';
+import { setupSound } from './sound.js';
 
 const canvas = document.getElementById('app');
 const loader = document.getElementById('loader');
@@ -52,7 +53,7 @@ function makeLabel(text, kind) {
   return new CSS2DObject(el);
 }
 
-let poiLabels = [], lmkLabels = [], minimap = null, nightLights = null, life = null, nav = null, weather = null;
+let poiLabels = [], lmkLabels = [], minimap = null, nightLights = null, life = null, nav = null, weather = null, sound = null;
 let timeMode = 'day';
 const clock = new THREE.Clock();
 
@@ -91,6 +92,7 @@ function setTimeMode(mode) {
   skyMat.uniforms.top.value.set(p.skyTop); skyMat.uniforms.bottom.value.set(p.skyBot);
   scene.fog.color.set(p.fog); scene.fog.near = p.fogN; scene.fog.far = p.fogF;
   if (nightLights) nightLights.visible = p.lights;
+  if (sound) sound.setTimeOfDay(resolveMode(mode));
   document.querySelectorAll('.timebtn').forEach(x => x.classList.toggle('on', x.dataset.t === mode));
 }
 
@@ -287,6 +289,9 @@ async function build() {
   // C5: search · language · share · graphics
   setupUI({ scene, camera, controls, renderer, city, nav, onLang: renderStats });
 
+  // C4: procedural ambient sound
+  sound = setupSound();
+
   // reveal
   loader.style.opacity = '0';
   setTimeout(() => (loader.style.display = 'none'), 650);
@@ -333,6 +338,7 @@ function animate() {
   if (nav) nav.update(dt);
   if (life) life.update(dt, el);
   if (weather) weather.update(dt);
+  if (sound && nav) sound.update(dt, nav.mode, nav.driveSpeed, nav.walkMoving, nav.walkRunning);
   updateLabels();
   renderer.render(scene, camera);
   labelRenderer.render(scene, camera);

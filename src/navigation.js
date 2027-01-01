@@ -98,7 +98,9 @@ export function setupNavigation(scene, camera, controls, city) {
   // ---- per-frame ----
   const fwd = new THREE.Vector3(), right = new THREE.Vector3();
   const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
+  let _walkMoving = false, _walkRunning = false;
   function update(dt) {
+    if (mode !== 'walk') { _walkMoving = false; _walkRunning = false; }
     if (mode === 'walk') {
       const run = keys['shift'] || joy.magnitude > 0.85;
       const sp = (run ? 9 : 4.5) * dt;
@@ -114,6 +116,7 @@ export function setupNavigation(scene, camera, controls, city) {
       if (joy.magnitude > 0.05) { mv.addScaledVector(fwd, joy.value.y); mv.addScaledVector(right, joy.value.x); }
       const mag = Math.min(1, mv.length());
       const moving = mag > 0.02;
+      _walkMoving = moving; _walkRunning = run;
       if (moving) {
         mv.normalize();
         const step = sp * mag;
@@ -173,5 +176,10 @@ export function setupNavigation(scene, camera, controls, city) {
     }
   }
 
-  return { update, get mode() { return mode; }, setMode };
+  return {
+    update, get mode() { return mode; }, setMode,
+    get driveSpeed() { return drive.speed; },
+    get walkMoving() { return _walkMoving; },
+    get walkRunning() { return _walkRunning; },
+  };
 }
