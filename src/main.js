@@ -13,6 +13,7 @@ import { setupUI, I18N, toast } from './ui.js';
 import { setupSound } from './sound.js';
 import { createSeasons } from './seasons.js';
 import { setupVisitorCounter } from './visitors.js';
+import { setupNPCs } from './npc.js';
 import { createGroundTexture } from './ground.js';
 import { playIntro } from './intro.js';
 // train removed for faster loading
@@ -58,7 +59,7 @@ function makeLabel(text, kind) {
   return new CSS2DObject(el);
 }
 
-let poiLabels = [], lmkLabels = [], minimap = null, nightLights = null, life = null, nav = null, weather = null, sound = null, seasons = null;
+let poiLabels = [], lmkLabels = [], areaLabels = [], minimap = null, nightLights = null, life = null, nav = null, weather = null, sound = null, seasons = null, npcSystem = null;
 let timeMode = 'day', city_isFullCity = false;
 // LOD: detail objects shown/hidden by distance from camera
 const detailObjects = []; // { obj, x, z, far }
@@ -245,6 +246,7 @@ async function build() {
 
   // GROUND
   loadmsg.textContent = 'painting terrain…';
+  await new Promise(r => setTimeout(r, 0));
   const b = city.meta.bounds;
   const pad = isFullCity ? 2000 : 400;
   const gw = (b.maxx - b.minx) + pad * 2;
@@ -260,18 +262,20 @@ async function build() {
   ground.position.set(cx, -0.2, cz);
   ground.receiveShadow = !isFullCity;
   scene.add(ground);
-  // Start at Shivajinagar Railway Station for full city
-  const startX = isFullCity ? 146.2 : cx;
-  const startZ = isFullCity ? 1402.9 : cz;
+  // Start at Dagdusheth Ganpati Temple for full city
+  const startX = isFullCity ? 640 : cx;
+  const startZ = isFullCity ? 3184 : cz;
   controls.target.set(startX, 0, startZ);
-  camera.position.set(startX + (isFullCity ? 300 : 320), isFullCity ? 250 : 360, startZ + (isFullCity ? 300 : 480));
+  camera.position.set(startX + (isFullCity ? 200 : 320), isFullCity ? 150 : 360, startZ + (isFullCity ? 200 : 480));
 
   // BUILDINGS (procedural textured facades — windows, shops, roofs, tanks)
   loadmsg.textContent = 'raising ' + c.buildings + ' buildings…';
+  await new Promise(r => setTimeout(r, 0));
   buildTexturedBuildings(scene, city);
 
   // ROADS — pre-allocated Float32Array (47K roads, ~1.4M vertices)
   loadmsg.textContent = 'laying ' + c.roads + ' roads…';
+  await new Promise(r => setTimeout(r, 0));
   const roadMat = new THREE.MeshStandardMaterial({ color: '#2e3238', roughness: 0.92, side: THREE.DoubleSide });
   const majorTypes = new Set(['trunk','primary','secondary','tertiary']);
   {
@@ -337,6 +341,13 @@ async function build() {
       scene.add(new THREE.Mesh(cg, new THREE.MeshStandardMaterial({ color: '#8a8a8a', roughness: 0.7, side: THREE.DoubleSide })));
     }
   }
+
+  // render first frame early so user sees buildings + roads immediately
+  loadmsg.style.display = 'none';
+  renderer.render(scene, camera);
+  loadmsg.style.display = '';
+  loadmsg.textContent = 'adding road details…';
+  await new Promise(r => setTimeout(r, 0));
 
   // FLYOVERS / OVERPASSES at trunk road intersections
   {
@@ -882,6 +893,8 @@ async function build() {
     }
     console.log('Flyovers:', seen.size, 'intersections,', flyGeos.length, 'deck segments');
   }
+  loadmsg.textContent = 'adding details…';
+  await new Promise(r => setTimeout(r, 0));
 
   // RAILS removed for faster loading
   // RUNWAYS (airport)
@@ -892,11 +905,132 @@ async function build() {
       scene.add(new THREE.Mesh(rm, new THREE.MeshStandardMaterial({ color: '#4a4e56', roughness: 0.7 })));
     }
   }
-  // WATER
+  // WATER (small ponds/lakes from data)
   const waterGeos = city.water.map(w => areaShape(w.pts, 0.3)).filter(Boolean);
   if (waterGeos.length) {
     const wm = mergeGeometries(waterGeos, false);
-    scene.add(new THREE.Mesh(wm, new THREE.MeshStandardMaterial({ color: '#6a9a7a', roughness: 0.6, metalness: 0.1, opacity: 0.55, transparent: true })));
+    scene.add(new THREE.Mesh(wm, new THREE.MeshStandardMaterial({ color: '#3a7abb', roughness: 0.3, metalness: 0.2, opacity: 0.7, transparent: true })));
+  }
+  // RIVERS — Mula, Mutha, Mula-Mutha (hand-traced from actual Pune geography)
+  {
+    const riverMat = new THREE.MeshStandardMaterial({ color: '#2a6aaa', roughness: 0.25, metalness: 0.15, opacity: 0.8, transparent: true, side: THREE.DoubleSide });
+    riverMat.polygonOffset = true; riverMat.polygonOffsetFactor = -1;
+    const muthaRiver = [
+      [-8971,12245],[-7915,11132],[-6332,10019],[-4749,8906],[-3694,7792],
+      [-2638,6123],[-1583,5009],[-1055,4119],[-528,3340],[0,2783],
+      [528,2449],[1055,2226],[1583,2004],[2111,1670],[2638,1336],[3166,1113],
+    ];
+    const mulaRiver = [
+      [-8443,-3896],[-6860,-3340],[-5277,-2783],[-3694,-2226],[-2638,-1670],
+      [-1583,-1113],[-528,-334],[528,334],[1583,779],[2638,1113],[3166,1113],
+    ];
+    const mulaMuthaRiver = [
+      [3166,1113],[4222,891],[5805,557],[7388,779],[8971,1113],
+      [10554,1670],[12137,2226],[13720,2783],[15303,3340],[16886,3896],[18469,4453],
+    ];
+    const riverWidth = 80;
+    const rivers = [muthaRiver, mulaRiver, mulaMuthaRiver];
+    for (const pts of rivers) {
+      const geo = roadRibbon(pts, riverWidth, 0.35);
+      if (geo) scene.add(new THREE.Mesh(geo, riverMat));
+    }
+    // river name labels
+    const riverNames = [
+      { name: 'मुठा नदी  Mutha River', x: -1055, z: 4119 },
+      { name: 'मुळा नदी  Mula River', x: -1583, z: -1113 },
+      { name: 'मुळा-मुठा  Mula-Mutha', x: 7388, z: 779 },
+    ];
+    for (const r of riverNames) {
+      const el = document.createElement('div');
+      el.className = 'label label-area';
+      el.style.color = 'rgba(150,200,255,.8)';
+      el.style.fontSize = '16px';
+      el.style.letterSpacing = '2px';
+      el.textContent = r.name;
+      const lab = new CSS2DObject(el);
+      lab.position.set(r.x, 20, r.z);
+      scene.add(lab);
+      areaLabels.push(lab);
+    }
+    console.log('Rivers: Mula, Mutha, Mula-Mutha added');
+
+    // BRIDGES where roads cross rivers
+    const allRiverSegs = [];
+    for (const riv of rivers) {
+      for (let i = 0; i < riv.length - 1; i++) {
+        allRiverSegs.push({ x0: riv[i][0], z0: riv[i][1], x1: riv[i+1][0], z1: riv[i+1][1] });
+      }
+    }
+    function lineIntersect(ax, az, bx, bz, cx, cz, dx, dz) {
+      const d1x = bx-ax, d1z = bz-az, d2x = dx-cx, d2z = dz-cz;
+      const det = d1x*d2z - d1z*d2x;
+      if (Math.abs(det) < 0.001) return null;
+      const t = ((cx-ax)*d2z - (cz-az)*d2x) / det;
+      const u = ((cx-ax)*d1z - (cz-az)*d1x) / det;
+      if (t < 0 || t > 1 || u < 0 || u > 1) return null;
+      return { x: ax + t*d1x, z: az + t*d1z, t, u };
+    }
+    const bridgeY = 2.5, bridgeW = 14, bridgeThick = 1.5;
+    const bridgeMat = new THREE.MeshStandardMaterial({ color: '#5a5e66', roughness: 0.7 });
+    const railMat = new THREE.MeshStandardMaterial({ color: '#888', roughness: 0.5, metalness: 0.3 });
+    const bridgeSpots = new Set();
+    const BRIDGE_MIN_DIST = 200;
+    let bridgeCount = 0;
+    city.bridges = [];
+    for (const r of city.roads) {
+      if (!r.pts || r.pts.length < 2) continue;
+      const rw = r.w || 6;
+      if (rw < 8) continue; // only major roads get bridges
+      for (let i = 0; i < r.pts.length - 1; i++) {
+        const rx0 = r.pts[i][0], rz0 = r.pts[i][1];
+        const rx1 = r.pts[i+1][0], rz1 = r.pts[i+1][1];
+        for (const seg of allRiverSegs) {
+          const hit = lineIntersect(rx0, rz0, rx1, rz1, seg.x0, seg.z0, seg.x1, seg.z1);
+          if (!hit) continue;
+          // deduplicate nearby bridges
+          const key = ((hit.x / BRIDGE_MIN_DIST)|0) + ',' + ((hit.z / BRIDGE_MIN_DIST)|0);
+          if (bridgeSpots.has(key)) continue;
+          bridgeSpots.add(key);
+          // road direction at crossing
+          const rdx = rx1 - rx0, rdz = rz1 - rz0;
+          const rlen = Math.sqrt(rdx*rdx + rdz*rdz) || 1;
+          const ang = Math.atan2(rdx, rdz);
+          // bridge deck
+          const deckLen = riverWidth + 30;
+          const deckGeo = new THREE.BoxGeometry(Math.max(rw, bridgeW), bridgeThick, deckLen);
+          const deck = new THREE.Mesh(deckGeo, bridgeMat);
+          deck.position.set(hit.x, bridgeY, hit.z);
+          deck.rotation.y = ang;
+          scene.add(deck);
+          // railings on both sides
+          for (const side of [-1, 1]) {
+            const railGeo = new THREE.BoxGeometry(0.4, 1.8, deckLen);
+            const rail = new THREE.Mesh(railGeo, railMat);
+            rail.position.set(
+              hit.x + Math.cos(ang) * side * (Math.max(rw, bridgeW) / 2),
+              bridgeY + 1.2,
+              hit.z - Math.sin(ang) * side * (Math.max(rw, bridgeW) / 2)
+            );
+            rail.rotation.y = ang;
+            scene.add(rail);
+          }
+          // pillars under bridge
+          for (const pOff of [-deckLen * 0.35, 0, deckLen * 0.35]) {
+            const px = hit.x + Math.sin(ang) * pOff;
+            const pz = hit.z + Math.cos(ang) * pOff;
+            const pillar = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.8, 1.0, bridgeY + 0.5, 6),
+              bridgeMat
+            );
+            pillar.position.set(px, (bridgeY + 0.5) / 2 - 0.5, pz);
+            scene.add(pillar);
+          }
+          city.bridges.push({ x: hit.x, z: hit.z, ang, halfW: Math.max(rw, bridgeW) / 2, halfL: deckLen / 2, y: bridgeY + bridgeThick / 2 });
+          bridgeCount++;
+        }
+      }
+    }
+    console.log('Bridges:', bridgeCount);
   }
   // PARKS
   const parkGeos = city.parks.map(p => areaShape(p.pts, 0.2)).filter(Boolean);
@@ -962,8 +1096,66 @@ async function build() {
   scene.add(poiDots);
 
   // LANDMARKS (hand-modeled) + their labels
+  // remove Dagdusheth from data — we have a custom detailed model for it
+  city.landmarks = city.landmarks.filter(l => !/dagdusheth/i.test(l.name));
   loadmsg.textContent = 'building landmarks…';
+  await new Promise(r => setTimeout(r, 0));
   lmkLabels = buildLandmarks(scene, city, makeLabel);
+
+  // AREA NAME LABELS (visible when zoomed out, large floating text)
+  {
+    const areas = [
+      { name: 'Hinjewadi', x: -11820, z: -5143 },
+      { name: 'Wakad', x: -9287, z: -6011 },
+      { name: 'Baner', x: -6501, z: -1892 },
+      { name: 'Balewadi', x: -7200, z: -3200 },
+      { name: 'Aundh', x: -4116, z: -1892 },
+      { name: 'Pashan', x: -5382, z: 1002 },
+      { name: 'Kothrud', x: -4538, z: 4230 },
+      { name: 'Shivajinagar', x: -317, z: 1558 },
+      { name: 'Deccan', x: -950, z: 3117 },
+      { name: 'Pune Station', x: 2533, z: 1837 },
+      { name: 'Kharadi', x: 10200, z: -1800 },
+      { name: 'Viman Nagar', x: 6754, z: -2560 },
+      { name: 'Koregaon Park', x: 4485, z: 924 },
+      { name: 'Camp', x: 2818, z: 3507 },
+      { name: 'Swargate', x: 1456, z: 4898 },
+      { name: 'Hadapsar', x: 8897, z: 4197 },
+      { name: 'Katraj', x: 1161, z: 9685 },
+      { name: 'Warje', x: -4749, z: 6457 },
+      { name: 'Bavdhan', x: -8338, z: 4008 },
+      { name: 'Pimpri', x: -5488, z: -8683 },
+      { name: 'Chinchwad', x: -6860, z: -10019 },
+      { name: 'PCMC', x: -4500, z: -9500 },
+      { name: 'Nigdi', x: -5600, z: -12200 },
+      { name: 'Yerawada', x: 3905, z: -1225 },
+      { name: 'Magarpatta', x: 8042, z: 3061 },
+      { name: 'Kondhwa', x: 4200, z: 7500 },
+      { name: 'Bibwewadi', x: 1800, z: 6800 },
+      { name: 'Karve Nagar', x: -3166, z: 5455 },
+      { name: 'Dhankawadi', x: 700, z: 8500 },
+      { name: 'Vishrantwadi', x: 3200, z: -3600 },
+      { name: 'Lohegaon', x: 5500, z: -5000 },
+      { name: 'Wadgaon Sheri', x: 6200, z: -800 },
+      { name: 'Mundhwa', x: 7500, z: 1200 },
+      { name: 'Undri', x: 5500, z: 9000 },
+      { name: 'Ambegaon', x: -1200, z: 9200 },
+      { name: 'Sus', x: -8800, z: 2000 },
+      { name: 'Pimple Saudagar', x: -6200, z: -6800 },
+      { name: 'Ravet', x: -8200, z: -10800 },
+      { name: 'Akurdi', x: -5000, z: -11500 },
+      { name: 'Shaniwar Wada', x: 551, z: 2846 },
+    ];
+    for (const a of areas) {
+      const el = document.createElement('div');
+      el.className = 'label label-area';
+      el.textContent = a.name;
+      const lab = new CSS2DObject(el);
+      lab.position.set(a.x, 50, a.z);
+      scene.add(lab);
+      areaLabels.push(lab);
+    }
+  }
 
   // PUNE RAILWAY STATION (Pune Junction) — iconic building at [2576.7, 1794.8]
   {
@@ -1031,6 +1223,137 @@ async function build() {
     stGroup.position.set(stX, 0.5, stZ);
     scene.add(stGroup);
     detailObjects.push({ obj: stGroup, x: stX, z: stZ, far: 1500 });
+  }
+
+  // DAGDUSHETH HALWAI GANPATI TEMPLE at (707, 3173)
+  {
+    const tX = 640, tZ = 3184;
+    const tg = new THREE.Group();
+    const goldM = new THREE.MeshStandardMaterial({ color: '#d4a030', roughness: 0.3, metalness: 0.6 });
+    const darkGoldM = new THREE.MeshStandardMaterial({ color: '#b8860b', roughness: 0.4, metalness: 0.5 });
+    const maroonM = new THREE.MeshStandardMaterial({ color: '#6b1a2a', roughness: 0.7 });
+    const stoneM2 = new THREE.MeshStandardMaterial({ color: '#c4a070', roughness: 0.6 });
+    const whiteM = new THREE.MeshStandardMaterial({ color: '#f0e8d8', roughness: 0.5 });
+    const orangeM = new THREE.MeshStandardMaterial({ color: '#ff6a00', roughness: 0.5, emissive: '#331500' });
+
+    // base platform
+    const base = new THREE.Mesh(new THREE.BoxGeometry(22, 1.5, 20), stoneM2);
+    base.position.set(0, 0.75, 0); tg.add(base);
+
+    // main hall (mandapa)
+    const hall = new THREE.Mesh(new THREE.BoxGeometry(18, 8, 16), maroonM);
+    hall.position.set(0, 5.5, 0); tg.add(hall);
+
+    // upper floor ornamental band
+    const band = new THREE.Mesh(new THREE.BoxGeometry(19, 1, 17), darkGoldM);
+    band.position.set(0, 9.5, 0); tg.add(band);
+
+    // entrance arch (front)
+    const entrance = new THREE.Mesh(new THREE.BoxGeometry(8, 10, 2), stoneM2);
+    entrance.position.set(0, 6.5, 9); tg.add(entrance);
+    // entrance opening
+    const opening = new THREE.Mesh(new THREE.BoxGeometry(4, 6, 2.2), new THREE.MeshStandardMaterial({ color: '#1a0a0a', roughness: 0.9 }));
+    opening.position.set(0, 4.5, 9); tg.add(opening);
+    // arch above entrance
+    const arch = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 2.2, 16, 1, false, 0, Math.PI), darkGoldM);
+    arch.rotation.z = Math.PI / 2; arch.rotation.y = Math.PI / 2;
+    arch.position.set(0, 7.5, 9); tg.add(arch);
+
+    // entrance pillars
+    for (const side of [-1, 1]) {
+      const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.5, 10, 8), stoneM2);
+      pil.position.set(side * 3.5, 6.5, 9.5); tg.add(pil);
+      // pillar capital
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.8, 1.2), goldM);
+      cap.position.set(side * 3.5, 11.5, 9.5); tg.add(cap);
+    }
+
+    // shikhara (tiered golden tower) — 5 decreasing tiers
+    const tiers = [
+      { w: 10, d: 10, h: 4, y: 12 },
+      { w: 8, d: 8, h: 3.5, y: 15.5 },
+      { w: 6, d: 6, h: 3, y: 18.5 },
+      { w: 4.5, d: 4.5, h: 2.5, y: 21 },
+      { w: 3, d: 3, h: 2, y: 23 },
+    ];
+    for (const t of tiers) {
+      const tier = new THREE.Mesh(new THREE.BoxGeometry(t.w, t.h, t.d), goldM);
+      tier.position.set(0, t.y, 0); tg.add(tier);
+      // decorative ledge under each tier
+      const ledge = new THREE.Mesh(new THREE.BoxGeometry(t.w + 1, 0.4, t.d + 1), darkGoldM);
+      ledge.position.set(0, t.y - t.h / 2, 0); tg.add(ledge);
+      // small dome decorations at corners
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const miniDome = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2), goldM);
+          miniDome.position.set(sx * (t.w / 2), t.y + t.h / 2, sz * (t.d / 2)); tg.add(miniDome);
+        }
+      }
+    }
+
+    // top dome (kalash)
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(1.8, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), goldM);
+    dome.position.set(0, 24.5, 0); tg.add(dome);
+    // kalash pot
+    const kalash = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.6, 1.5, 8), goldM);
+    kalash.position.set(0, 26.5, 0); tg.add(kalash);
+    // kalash spire
+    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.15, 3, 8), goldM);
+    spire.position.set(0, 28.5, 0); tg.add(spire);
+
+    // saffron flag on top
+    const flagPole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 4, 6), new THREE.MeshStandardMaterial({ color: '#888' }));
+    flagPole.position.set(1.5, 28, 0); tg.add(flagPole);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(2, 1.2), orangeM);
+    flag.position.set(2.5, 29.5, 0); tg.add(flag);
+
+    // side decorative towers (smaller shikharas on corners)
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const sTower = new THREE.Mesh(new THREE.BoxGeometry(3, 12, 3), goldM);
+        sTower.position.set(sx * 8, 7.5, sz * 7); tg.add(sTower);
+        const sDome = new THREE.Mesh(new THREE.SphereGeometry(1.2, 8, 6, 0, Math.PI * 2, 0, Math.PI / 2), goldM);
+        sDome.position.set(sx * 8, 13.5, sz * 7); tg.add(sDome);
+        const sSpire = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.12, 2, 6), goldM);
+        sSpire.position.set(sx * 8, 15, sz * 7); tg.add(sSpire);
+      }
+    }
+
+    // front windows/jharokhas
+    for (let wx = -6; wx <= 6; wx += 3) {
+      const jh = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.5, 0.3), darkGoldM);
+      jh.position.set(wx, 6, 8.2); tg.add(jh);
+      const jhArch = new THREE.Mesh(new THREE.SphereGeometry(0.75, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2), goldM);
+      jhArch.rotation.x = -Math.PI / 2;
+      jhArch.position.set(wx, 7.25, 8.1); tg.add(jhArch);
+    }
+
+    // signboard "श्रीमंत दगडूशेठ हलवाई गणपती मंदिर"
+    const signCvs = document.createElement('canvas');
+    signCvs.width = 512; signCvs.height = 64;
+    const signCtx = signCvs.getContext('2d');
+    signCtx.fillStyle = '#8b0000';
+    signCtx.fillRect(0, 0, 512, 64);
+    signCtx.strokeStyle = '#d4a030'; signCtx.lineWidth = 3;
+    signCtx.strokeRect(2, 2, 508, 60);
+    signCtx.fillStyle = '#ffd700';
+    signCtx.font = 'bold 28px sans-serif';
+    signCtx.textAlign = 'center'; signCtx.textBaseline = 'middle';
+    signCtx.fillText('श्रीमंत दगडूशेठ हलवाई गणपती मंदिर', 256, 32, 490);
+    const signTex = new THREE.CanvasTexture(signCvs);
+    signTex.colorSpace = THREE.SRGBColorSpace;
+    const signBoard = new THREE.Mesh(new THREE.PlaneGeometry(10, 1.2), new THREE.MeshBasicMaterial({ map: signTex }));
+    signBoard.position.set(0, 11, 9.2); tg.add(signBoard);
+
+    // label
+    const tLabel = makeLabel('🛕 Dagdusheth Halwai Ganpati', 'landmark');
+    tLabel.position.set(tX, 35, tZ);
+    scene.add(tLabel);
+    lmkLabels.push(tLabel);
+
+    tg.position.set(tX, 0.5, tZ);
+    scene.add(tg);
+    detailObjects.push({ obj: tg, x: tX, z: tZ, far: 1500 });
   }
 
   // ROAD SIGN BOARDS (highway-style green boards with area names)
@@ -1278,6 +1601,8 @@ async function build() {
   }
 
   // SHOP SIGNBOARDS on buildings (3D painted boards like Bareilly)
+  // Phase 1: place boards with solid-color materials (instant)
+  // Phase 2: upgrade to canvas textures in batches after first render
   {
     const shopNames = [
       'श्री गणेश किराणा', 'पुणे मिसळ हाऊस', 'साई मेडिकल', 'जय भवानी STD',
@@ -1296,52 +1621,17 @@ async function build() {
       'लस्सी कॉर्नर', 'पुणे स्वीट हाउस', 'बिरयानी सेंटर', 'कबाब कॉर्नर',
     ];
     const shopBgColors = [
-      [0x5b, 0x21, 0xa8], // purple
-      [0x1b, 0x8a, 0x2a], // green
-      [0xc6, 0x28, 0x28], // red
-      [0xd4, 0x6b, 0x08], // orange
-      [0x1a, 0x6a, 0xaa], // blue
-      [0xb7, 0x1c, 0x70], // pink/magenta
-      [0x00, 0x7a, 0x7a], // teal
-      [0x8a, 0x4a, 0x0a], // brown
-      [0x4a, 0x14, 0x8c], // dark purple
-      [0x0a, 0x6a, 0x3a], // dark green
+      [0x5b, 0x21, 0xa8], [0x1b, 0x8a, 0x2a], [0xc6, 0x28, 0x28],
+      [0xd4, 0x6b, 0x08], [0x1a, 0x6a, 0xaa], [0xb7, 0x1c, 0x70],
+      [0x00, 0x7a, 0x7a], [0x8a, 0x4a, 0x0a], [0x4a, 0x14, 0x8c], [0x0a, 0x6a, 0x3a],
     ];
-    function makeShopTexture(name, bgColor) {
-      const cvs = document.createElement('canvas');
-      cvs.width = 512; cvs.height = 128;
-      const ctx = cvs.getContext('2d');
-      // colored background
-      ctx.fillStyle = `rgb(${bgColor[0]},${bgColor[1]},${bgColor[2]})`;
-      ctx.fillRect(0, 0, 512, 128);
-      // border
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 4;
-      ctx.strokeRect(3, 3, 506, 122);
-      // inner decorative line
-      ctx.strokeStyle = `rgba(255,255,255,0.3)`;
-      ctx.lineWidth = 1;
-      ctx.strokeRect(8, 8, 496, 112);
-      // text
-      ctx.fillStyle = '#ffffff';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      const isHindi = /[\u0900-\u097F]/.test(name);
-      ctx.font = `bold ${isHindi ? 52 : 46}px ${isHindi ? 'sans-serif' : 'Arial, sans-serif'}`;
-      ctx.shadowColor = 'rgba(0,0,0,0.5)';
-      ctx.shadowBlur = 4;
-      ctx.shadowOffsetX = 2;
-      ctx.shadowOffsetY = 2;
-      ctx.fillText(name, 256, 64, 480);
-      const tex = new THREE.CanvasTexture(cvs);
-      tex.colorSpace = THREE.SRGBColorSpace;
-      return tex;
-    }
+    const shopHexColors = shopBgColors.map(c => (c[0] << 16) | (c[1] << 8) | c[2]);
     const shopGroup = new THREE.Group();
     const maxShops = isFullCity ? 500 : 300;
     const step = Math.max(1, Math.floor(city.buildings.length / maxShops));
     let shopCount = 0;
     const boardH = 2.5, boardGap = 0.15;
+    const deferredBoards = []; // { mesh, name, bgColor } for deferred texture
     for (let bi = 0; bi < city.buildings.length && shopCount < maxShops; bi += step) {
       const b = city.buildings[bi];
       const bx = b[0], bz = b[1], bw = b[2], bd = b[3], bh = b[4];
@@ -1351,52 +1641,75 @@ async function build() {
       if (faceW < 5) continue;
       const nameIdx = (bi * 7 + 13) % shopNames.length;
       const colorIdx = (bi * 3 + 5) % shopBgColors.length;
-      // how many shops fit on this face
       const numBoards = faceW > 14 ? Math.min(3, 1 + ((bi * 13) % 3)) : faceW > 9 ? (1 + ((bi * 7) % 2)) : 1;
       const totalBoardW = faceW - 0.4;
       const singleW = totalBoardW / numBoards - boardGap;
       for (let si = 0; si < numBoards; si++) {
         const ni = (nameIdx + si) % shopNames.length;
         const ci = (colorIdx + si) % shopBgColors.length;
-        const tex = makeShopTexture(shopNames[ni], shopBgColors[ci]);
+        // phase 1: solid color (no canvas, instant)
         const geo = new THREE.PlaneGeometry(singleW, boardH);
-        const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
+        const mat = new THREE.MeshBasicMaterial({ color: shopHexColors[ci], side: THREE.DoubleSide });
         const board = new THREE.Mesh(geo, mat);
-        // position on building face
         const boardY = 3.2;
         const offset = -totalBoardW / 2 + singleW / 2 + si * (singleW + boardGap);
-        if (side === 0) {
-          board.position.set(bx + bw / 2 + boardGap, boardY, bz + offset);
-          board.rotation.y = Math.PI / 2;
-        } else if (side === 1) {
-          board.position.set(bx - bw / 2 - boardGap, boardY, bz + offset);
-          board.rotation.y = -Math.PI / 2;
-        } else if (side === 2) {
-          board.position.set(bx + offset, boardY, bz + bd / 2 + boardGap);
-          board.rotation.y = 0;
-        } else {
-          board.position.set(bx + offset, boardY, bz - bd / 2 - boardGap);
-          board.rotation.y = Math.PI;
-        }
+        if (side === 0) { board.position.set(bx + bw / 2 + boardGap, boardY, bz + offset); board.rotation.y = Math.PI / 2; }
+        else if (side === 1) { board.position.set(bx - bw / 2 - boardGap, boardY, bz + offset); board.rotation.y = -Math.PI / 2; }
+        else if (side === 2) { board.position.set(bx + offset, boardY, bz + bd / 2 + boardGap); board.rotation.y = 0; }
+        else { board.position.set(bx + offset, boardY, bz - bd / 2 - boardGap); board.rotation.y = Math.PI; }
         shopGroup.add(board);
+        deferredBoards.push({ mesh: board, name: shopNames[ni], bg: shopBgColors[ci] });
       }
       shopCount++;
     }
     scene.add(shopGroup);
-    console.log('Shop signboards:', shopCount, 'buildings');
+    console.log('Shop signboards:', shopCount, 'buildings (textures deferred)');
+    // phase 2: upgrade textures in batches after first render
+    const BATCH = 20;
+    let _shopIdx = 0;
+    function upgradeShopBatch() {
+      const end = Math.min(_shopIdx + BATCH, deferredBoards.length);
+      for (let i = _shopIdx; i < end; i++) {
+        const { mesh, name, bg } = deferredBoards[i];
+        const cvs = document.createElement('canvas');
+        cvs.width = 512; cvs.height = 128;
+        const ctx = cvs.getContext('2d');
+        ctx.fillStyle = `rgb(${bg[0]},${bg[1]},${bg[2]})`;
+        ctx.fillRect(0, 0, 512, 128);
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 4;
+        ctx.strokeRect(3, 3, 506, 122);
+        ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 1;
+        ctx.strokeRect(8, 8, 496, 112);
+        ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        const isH = /[\u0900-\u097F]/.test(name);
+        ctx.font = `bold ${isH ? 52 : 46}px ${isH ? 'sans-serif' : 'Arial, sans-serif'}`;
+        ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 4; ctx.shadowOffsetX = 2; ctx.shadowOffsetY = 2;
+        ctx.fillText(name, 256, 64, 480);
+        const tex = new THREE.CanvasTexture(cvs);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        mesh.material.map = tex;
+        mesh.material.needsUpdate = true;
+      }
+      _shopIdx = end;
+      if (_shopIdx < deferredBoards.length) requestAnimationFrame(upgradeShopBatch);
+    }
+    requestAnimationFrame(upgradeShopBatch);
   }
 
   // trees + night city lights
   loadmsg.textContent = 'planting trees…';
+  await new Promise(r => setTimeout(r, 0));
   createTrees(scene, city);
   nightLights = createNightLights(scene, city);
 
   // life & motion (birds, planes, kites, traffic, train)
   loadmsg.textContent = 'bringing it to life…';
+  await new Promise(r => setTimeout(r, 0));
   life = createLife(scene, city);
 
   // navigation modes (orbit / walk / drive / train / city tour)
   nav = setupNavigation(scene, camera, controls, city);
+  npcSystem = setupNPCs(scene, camera);
 
   // ROAD DIRECTION ARROWS (painted chevrons on road surface, visible in walk/drive)
   const dirArrows = [];
@@ -1534,8 +1847,8 @@ async function build() {
     return name;
   };
 
-  // stats HUD (bilingual)
   const renderStats = (lang) => {
+    if (!statsEl) return;
     const d = I18N[lang] || I18N.en;
     statsEl.innerHTML =
       `🏢 <b>${c.buildings.toLocaleString()}</b> ${d.buildings}<br/>` +
@@ -1573,6 +1886,92 @@ async function build() {
     const vLang = new URLSearchParams(location.search).get('lang') === 'hi' ? 'hi' : 'en';
     setTimeout(() => toast(I18N[vLang].welcomeBack), 1200);
   }
+
+  // ---- Map navigation controls (rotate, zoom, tilt) ----
+  const mcDiv = document.createElement('div');
+  mcDiv.id = 'map-controls';
+
+  // Row 1: Rotate left, Compass (reset north), Rotate right
+  const rotRow = document.createElement('div');
+  rotRow.className = 'mc-row';
+  const btnRotL = document.createElement('button');
+  btnRotL.className = 'mc-btn'; btnRotL.innerHTML = '↺'; btnRotL.title = 'Rotate left';
+  btnRotL.onclick = () => { controls.autoRotate = false; const az = controls.getAzimuthalAngle(); controls.minAzimuthAngle = -Infinity; controls.maxAzimuthAngle = Infinity; const dx = Math.cos(az - 0.5) * 200, dz = Math.sin(az - 0.5) * 200; camera.position.x = controls.target.x + dx; camera.position.z = controls.target.z + dz; };
+  const btnCompass = document.createElement('button');
+  btnCompass.className = 'mc-btn compass'; btnCompass.innerHTML = '◆'; btnCompass.title = 'Reset north';
+  btnCompass.onclick = () => {
+    const dist = camera.position.distanceTo(controls.target);
+    const polar = controls.getPolarAngle();
+    camera.position.x = controls.target.x;
+    camera.position.z = controls.target.z + Math.sin(polar) * dist;
+    camera.position.y = controls.target.y + Math.cos(polar) * dist;
+  };
+  const btnRotR = document.createElement('button');
+  btnRotR.className = 'mc-btn'; btnRotR.innerHTML = '↻'; btnRotR.title = 'Rotate right';
+  btnRotR.onclick = () => { controls.autoRotate = false; const az = controls.getAzimuthalAngle(); controls.minAzimuthAngle = -Infinity; controls.maxAzimuthAngle = Infinity; const dx = Math.cos(az + 0.5) * 200, dz = Math.sin(az + 0.5) * 200; camera.position.x = controls.target.x + dx; camera.position.z = controls.target.z + dz; };
+  rotRow.append(btnRotL, btnCompass, btnRotR);
+  mcDiv.appendChild(rotRow);
+
+  // Row 2: Zoom + / -
+  const zoomDiv = document.createElement('div');
+  zoomDiv.className = 'mc-zoom';
+  const btnZIn = document.createElement('button');
+  btnZIn.className = 'mc-btn'; btnZIn.textContent = '+'; btnZIn.title = 'Zoom in';
+  btnZIn.onclick = () => { const d = camera.position.distanceTo(controls.target); const s = Math.max(controls.minDistance, d * 0.7); const dir = new THREE.Vector3().subVectors(camera.position, controls.target).normalize(); camera.position.copy(controls.target).addScaledVector(dir, s); };
+  const btnZOut = document.createElement('button');
+  btnZOut.className = 'mc-btn'; btnZOut.textContent = '−'; btnZOut.title = 'Zoom out';
+  btnZOut.onclick = () => { const d = camera.position.distanceTo(controls.target); const s = Math.min(controls.maxDistance, d * 1.4); const dir = new THREE.Vector3().subVectors(camera.position, controls.target).normalize(); camera.position.copy(controls.target).addScaledVector(dir, s); };
+  zoomDiv.append(btnZIn, btnZOut);
+  mcDiv.appendChild(zoomDiv);
+
+  // Row 3: Tilt slider (Top ↔ Side)
+  const tiltDiv = document.createElement('div');
+  tiltDiv.className = 'mc-tilt';
+  const tiltTop = document.createElement('div');
+  tiltTop.className = 'mc-tilt-label'; tiltTop.textContent = 'Top';
+  const tiltTrack = document.createElement('div');
+  tiltTrack.className = 'mc-tilt-track';
+  const tiltThumb = document.createElement('div');
+  tiltThumb.className = 'mc-tilt-thumb';
+  tiltTrack.appendChild(tiltThumb);
+  const tiltSide = document.createElement('div');
+  tiltSide.className = 'mc-tilt-label'; tiltSide.textContent = 'Side';
+  tiltDiv.append(tiltTop, tiltTrack, tiltSide);
+  mcDiv.appendChild(tiltDiv);
+
+  function updateTiltThumb() {
+    const polar = controls.getPolarAngle();
+    const minP = controls.minPolarAngle || 0;
+    const maxP = controls.maxPolarAngle || Math.PI;
+    const pct = (polar - minP) / (maxP - minP);
+    tiltThumb.style.top = (pct * 60) + 'px';
+  }
+
+  let tiltDragging = false;
+  function tiltFromEvent(e) {
+    const rect = tiltTrack.getBoundingClientRect();
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    const pct = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+    const minP = controls.minPolarAngle || 0;
+    const maxP = controls.maxPolarAngle || Math.PI;
+    const newPolar = minP + pct * (maxP - minP);
+    const dist = camera.position.distanceTo(controls.target);
+    const az = controls.getAzimuthalAngle();
+    camera.position.x = controls.target.x + dist * Math.sin(newPolar) * Math.sin(az);
+    camera.position.y = controls.target.y + dist * Math.cos(newPolar);
+    camera.position.z = controls.target.z + dist * Math.sin(newPolar) * Math.cos(az);
+    updateTiltThumb();
+  }
+  tiltTrack.addEventListener('pointerdown', e => { tiltDragging = true; tiltTrack.setPointerCapture(e.pointerId); tiltFromEvent(e); });
+  tiltTrack.addEventListener('pointermove', e => { if (tiltDragging) tiltFromEvent(e); });
+  tiltTrack.addEventListener('pointerup', () => { tiltDragging = false; });
+
+  document.body.appendChild(mcDiv);
+
+  // update tilt thumb position each frame
+  const _origUpdateTilt = updateTiltThumb;
+  controls.addEventListener('change', updateTiltThumb);
+  setTimeout(updateTiltThumb, 100);
 
   // reveal + cinematic intro
   loader.style.opacity = '0';
@@ -1631,6 +2030,22 @@ function updateLabels() {
       else { el.style.display = ''; el.style.opacity = String(Math.max(0, Math.min(1, (lmkFar - d) / lmkFade))); }
     }
   }
+  // area labels: visible when zoomed out (camera high), hidden when close to ground
+  const camH = camera.position.y;
+  const areaShow = camH > 150; // only show when camera is above 150 units
+  for (const lab of areaLabels) {
+    const el = lab.element;
+    if (!areaShow) { el.style.opacity = '0'; el.style.display = 'none'; continue; }
+    const d = lab.position.distanceTo(camera.position);
+    const areaFar = 12000, areaFade = 4000;
+    if (d > areaFar) { el.style.opacity = '0'; el.style.display = 'none'; }
+    else {
+      el.style.display = '';
+      const fadeIn = Math.min(1, (camH - 150) / 200);
+      const fadeDist = Math.max(0, Math.min(1, (areaFar - d) / areaFade));
+      el.style.opacity = String(fadeIn * fadeDist);
+    }
+  }
 }
 let _prevCamX = 0, _prevCamZ = 0, _idleFrames = 0;
 function animate() {
@@ -1651,6 +2066,7 @@ function animate() {
 
   if (!nav || nav.mode === 'orbit') { fly(); controls.update(); }
   if (nav) nav.update(dt);
+  if (npcSystem && nav) npcSystem.update(dt, nav.playerX, nav.playerZ, nav.mode);
   if (life) life.update(dt, el);
   if (weather) weather.update(dt);
   if (sound && nav) sound.update(dt, nav.mode, nav.driveSpeed, nav.walkMoving, nav.walkRunning);

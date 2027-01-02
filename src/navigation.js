@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { createCharacter } from './character.js';
 import { createJoystick } from './joystick.js';
 import { createCollision } from './collision.js';
+import { NPC_DATA } from './npc.js';
 
 export function setupNavigation(scene, camera, controls, city) {
   let mode = 'orbit';
@@ -11,10 +12,40 @@ export function setupNavigation(scene, camera, controls, city) {
 
   const b = city.meta.bounds;
   const isFC = !!city.meta.full_city;
-  // Shivajinagar Railway Station as default walk start for full city
-  const SHIVAJI_X = 146.2, SHIVAJI_Z = 1402.9;
-  const cx = isFC ? SHIVAJI_X : (b.minx + b.maxx) / 2;
-  const cz = isFC ? SHIVAJI_Z : (b.minz + b.maxz) / 2;
+  // Road in front of Shaniwar Wada (18.521591, 73.855084)
+  const SPAWN_X = 537, SPAWN_Z = 2606;
+  const cx = isFC ? SPAWN_X : (b.minx + b.maxx) / 2;
+  const cz = isFC ? SPAWN_Z : (b.minz + b.maxz) / 2;
+
+  // road spatial grid for fast nearest-road lookup (avoids 47K loop)
+  const ROAD_CELL = 100;
+  const roadHash = new Map();
+  for (const r of city.roads) {
+    if (r.pts.length < 2) continue;
+    for (let i = 0; i < r.pts.length - 1; i++) {
+      const mx = (r.pts[i][0] + r.pts[i + 1][0]) / 2;
+      const mz = (r.pts[i][1] + r.pts[i + 1][1]) / 2;
+      const key = ((mx / ROAD_CELL) | 0) + ',' + ((mz / ROAD_CELL) | 0);
+      let list = roadHash.get(key);
+      if (!list) { list = []; roadHash.set(key, list); }
+      list.push(mx, mz, Math.atan2(r.pts[i + 1][1] - r.pts[i][1], r.pts[i + 1][0] - r.pts[i][0]));
+    }
+  }
+  function findNearestRoad(tx, tz) {
+    let bestD = Infinity, bestX = tx, bestZ = tz, bestAng = 0;
+    const gx = (tx / ROAD_CELL) | 0, gz = (tz / ROAD_CELL) | 0;
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dz = -2; dz <= 2; dz++) {
+        const cell = roadHash.get((gx + dx) + ',' + (gz + dz));
+        if (!cell) continue;
+        for (let i = 0; i < cell.length; i += 3) {
+          const d = (cell[i] - tx) ** 2 + (cell[i + 1] - tz) ** 2;
+          if (d < bestD) { bestD = d; bestX = cell[i]; bestZ = cell[i + 1]; bestAng = cell[i + 2]; }
+        }
+      }
+    }
+    return { x: bestX, z: bestZ, ang: bestAng };
+  }
 
   // ---- player car (SUV / crossover) ----
   const car = new THREE.Group();
@@ -121,17 +152,26 @@ export function setupNavigation(scene, camera, controls, city) {
   });
   canvas.addEventListener('wheel', e => { if (mode === 'walk') { walk.dist = Math.max(3.5, Math.min(18, walk.dist + e.deltaY * 0.01)); } }, { passive: true });
 
-  // ---- city tour (named Pune landmarks) ----
+  // ---- city tour (famous Pune landmarks, proper sequence) ----
   const TOUR_STOPS = [
+    { name: 'Dagdusheth Halwai Ganpati', x: 707, z: 3173 },
+    { name: 'Shaniwar Wada', x: 570, z: 2828 },
+    { name: 'Mutha River (मुठा नदी)', x: 0, z: 2783 },
+    { name: 'Deccan Gymkhana', x: -950, z: 3117 },
+    { name: 'FC Road', x: -950, z: 2115 },
+    { name: 'Pune University', x: -2409, z: 295 },
     { name: 'Baner Hills', x: -6269, z: -1580 },
-    { name: 'Dagdusheth Halwai Ganpati', x: 500, z: 2750 },
-    { name: 'Shaniwar Wada', x: 551, z: 2846 },
-    { name: 'Kharadi Bypass', x: 8500, z: -1800 },
-    { name: 'Wakad', x: -9756, z: -5042 },
-    { name: 'Phoenix Mall, Viman Nagar', x: 7214, z: -2535 },
-    { name: 'Pune University Circle', x: -2409, z: 295 },
-    { name: 'Koregaon Park', x: 2577, z: 1795 },
+    { name: 'Aundh', x: -4116, z: -1892 },
+    { name: 'Koregaon Park', x: 4485, z: 924 },
+    { name: 'Pune Railway Station', x: 2533, z: 1837 },
+    { name: 'Viman Nagar', x: 7214, z: -2535 },
+    { name: 'Kharadi', x: 8500, z: -1800 },
+    { name: 'Hadapsar', x: 8897, z: 4197 },
+    { name: 'Swargate', x: 1456, z: 4898 },
+    { name: 'Kothrud', x: -4538, z: 4230 },
     { name: 'Hinjawadi IT Park', x: -10944, z: -5117 },
+    { name: 'Wakad', x: -9756, z: -5042 },
+    { name: 'Pimpri-Chinchwad', x: -5488, z: -8683 },
   ];
   const shots = TOUR_STOPS.map(s => [s.x, s.z]);
   const tour = { i: 0, t: 0, flyDur: 4.0, holdDur: 10.0, phase: 'fly', from: new THREE.Vector3(), fromT: new THREE.Vector3(), label: null };
@@ -157,7 +197,9 @@ export function setupNavigation(scene, camera, controls, city) {
     tourLabel.style.display = (m === 'tour') ? '' : 'none';
     document.querySelectorAll('.navbtn').forEach(x => x.classList.toggle('on', x.dataset.m === m));
     if (m === 'walk') {
-      const f = coll.nearestFree(controls.target.x, controls.target.z);
+      const spawnX = isFC ? SPAWN_X : controls.target.x;
+      const spawnZ = isFC ? SPAWN_Z : controls.target.z;
+      const f = coll.nearestFree(spawnX, spawnZ);
       walk.x = f.x; walk.z = f.z;
       const d = new THREE.Vector3(); camera.getWorldDirection(d);
       walk.camYaw = Math.atan2(-d.z, -d.x); walk.facing = Math.atan2(d.z, d.x);
@@ -168,37 +210,87 @@ export function setupNavigation(scene, camera, controls, city) {
       camera.position.set(walk.x + off.x, 1.3 + off.y, walk.z + off.z);
       camera.lookAt(walk.x, 1.3, walk.z);
     } else if (m === 'drive') {
-      // spawn car on nearest road
-      let bestD = Infinity, bestX = controls.target.x, bestZ = controls.target.z, bestAng = 0;
-      for (const r of city.roads) {
-        if (r.pts.length < 2) continue;
-        for (let i = 0; i < r.pts.length - 1; i++) {
-          const mx = (r.pts[i][0] + r.pts[i+1][0]) / 2;
-          const mz = (r.pts[i][1] + r.pts[i+1][1]) / 2;
-          const d = (mx - controls.target.x) ** 2 + (mz - controls.target.z) ** 2;
-          if (d < bestD) {
-            bestD = d; bestX = mx; bestZ = mz;
-            bestAng = Math.atan2(r.pts[i+1][1] - r.pts[i][1], r.pts[i+1][0] - r.pts[i][0]);
-          }
-        }
-      }
-      drive.x = bestX; drive.z = bestZ; drive.ang = bestAng; drive.speed = 0;
+      const driveSpawnX = isFC ? SPAWN_X : controls.target.x;
+      const driveSpawnZ = isFC ? SPAWN_Z : controls.target.z;
+      const nr = findNearestRoad(driveSpawnX, driveSpawnZ);
+      drive.x = nr.x; drive.z = nr.z; drive.ang = nr.ang; drive.speed = 0;
     } else if (m === 'tour') {
       tour.i = 0; tour.t = 0; tour.phase = 'fly'; tour.from.copy(camera.position);
       tour.fromT.copy(controls.target);
     }
   }
 
-  // ---- UI bar ----
+  // ---- UI bar (scrollable bottom bar like Bareilly) ----
   const bar = document.createElement('div'); bar.id = 'navbar';
-  [['orbit','🧭 Orbit'],['walk','🚶 Walk'],['drive','🚗 Drive'],['tour','🎬 City Tour']]
-    .forEach(([m, label]) => {
-      const btn = document.createElement('button');
-      btn.className = 'navbtn' + (m === 'orbit' ? ' on' : ''); btn.dataset.m = m; btn.textContent = label;
-      btn.onclick = () => setMode(m);
-      bar.appendChild(btn);
-    });
+  const barScroll = document.createElement('div'); barScroll.id = 'navbar-scroll';
+  bar.appendChild(barScroll);
+  const navItems = [
+    ['orbit','🧭 Orbit'], ['walk','🚶 Walk'], ['drive','🚗 Drive'],
+    ['tour','🎬 City Tour'],
+  ];
+  navItems.forEach(([m, label]) => {
+    const btn = document.createElement('button');
+    btn.className = 'navbtn' + (m === 'orbit' ? ' on' : ''); btn.dataset.m = m; btn.textContent = label;
+    btn.onclick = () => setMode(m);
+    barScroll.appendChild(btn);
+  });
+  // quick-fly buttons for famous places
+  const flyPlaces = [
+    ['Shaniwar Wada', 570, 2828], ['Dagdusheth Ganpati', 707, 3173],
+    ['Pune Station', 2533, 1837], ['Baner Hills', -6269, -1580],
+    ['Hinjawadi', -10944, -5117], ['Koregaon Park', 4485, 924],
+    ['Deccan', -950, 3117], ['Kothrud', -4538, 4230],
+    ['Swargate', 1456, 4898], ['Viman Nagar', 7214, -2535],
+  ];
+  flyPlaces.forEach(([name, fx, fz]) => {
+    const btn = document.createElement('button');
+    btn.className = 'navbtn navbtn-place';
+    btn.textContent = '📍 ' + name;
+    btn.onclick = () => {
+      const offset = isFC ? 300 : 200, h = isFC ? 250 : 180;
+      controls.target.set(fx, 0, fz);
+      camera.position.set(fx + offset, h, fz + offset);
+    };
+    barScroll.appendChild(btn);
+  });
+  // NPC meet buttons
+  NPC_DATA.forEach(npc => {
+    const btn = document.createElement('button');
+    btn.className = 'navbtn navbtn-place';
+    btn.style.borderColor = 'rgba(100,200,100,.4)';
+    btn.textContent = '💬 ' + npc.name;
+    btn.onclick = () => {
+      setMode('walk');
+      const spX = npc.x + 8, spZ = npc.z + 8;
+      const f = coll.nearestFree(spX, spZ);
+      walk.x = f.x; walk.z = f.z;
+      const d = new THREE.Vector3(); camera.getWorldDirection(d);
+      walk.camYaw = Math.atan2(-(npc.z - walk.z), -(npc.x - walk.x));
+      walk.facing = Math.atan2(npc.z - walk.z, npc.x - walk.x);
+      cc.group.position.set(walk.x, 0, walk.z);
+      cc.group.rotation.y = -walk.facing;
+    };
+    barScroll.appendChild(btn);
+  });
+  // scroll arrow
+  const scrollArrow = document.createElement('div'); scrollArrow.id = 'navbar-arrow';
+  scrollArrow.textContent = '›';
+  scrollArrow.onclick = () => barScroll.scrollBy({ left: 200, behavior: 'smooth' });
+  bar.appendChild(scrollArrow);
   document.body.appendChild(bar);
+
+  // ---- bridge elevation check ----
+  const bridges = city.bridges || [];
+  function getBridgeY(px, pz) {
+    for (const br of bridges) {
+      const dx = px - br.x, dz = pz - br.z;
+      const cosA = Math.cos(br.ang), sinA = Math.sin(br.ang);
+      const localX = dx * cosA + dz * sinA;
+      const localZ = -dx * sinA + dz * cosA;
+      if (Math.abs(localX) < br.halfW + 2 && Math.abs(localZ) < br.halfL + 2) return br.y;
+    }
+    return 0.5;
+  }
 
   // ---- per-frame ----
   const fwd = new THREE.Vector3(), right = new THREE.Vector3();
@@ -238,13 +330,14 @@ export function setupNavigation(scene, camera, controls, city) {
       let cur = cc.group.rotation.y, want = -walk.facing;
       let diff = ((want - cur + Math.PI) % (Math.PI*2)) - Math.PI;
       cc.group.rotation.y = cur + diff * Math.min(1, 12 * dt);
-      cc.group.position.set(walk.x, 0.5, walk.z);
+      const walkY = getBridgeY(walk.x, walk.z);
+      cc.group.position.set(walk.x, walkY, walk.z);
       cc.update(dt, moving, run ? 100 : 55);
       // 3rd-person camera behind character
       const off = tmp2.set(Math.cos(walk.camPitch)*Math.cos(walk.camYaw),
         Math.sin(walk.camPitch), Math.cos(walk.camPitch)*Math.sin(walk.camYaw)).multiplyScalar(walk.dist);
-      camera.position.lerp(new THREE.Vector3(walk.x + off.x, 1.3 + off.y, walk.z + off.z), Math.min(1, 10*dt));
-      camera.lookAt(walk.x, 1.3, walk.z);
+      camera.position.lerp(new THREE.Vector3(walk.x + off.x, walkY + 0.8 + off.y, walk.z + off.z), Math.min(1, 10*dt));
+      camera.lookAt(walk.x, walkY + 0.8, walk.z);
     } else if (mode === 'drive') {
       const accel = 18, maxv = 30, steerRate = 2.2;
       // throttle & steer from keyboard OR joystick
@@ -265,11 +358,12 @@ export function setupNavigation(scene, camera, controls, city) {
         else if (!coll.blocked(drive.x, ndz)) drive.z = ndz;
         else drive.speed = 0; // hit a wall head-on
       }
-      car.position.set(drive.x, 0.5, drive.z); car.rotation.y = -drive.ang;
+      const driveY = getBridgeY(drive.x, drive.z);
+      car.position.set(drive.x, driveY, drive.z); car.rotation.y = -drive.ang;
       fwd.set(Math.cos(drive.ang), 0, Math.sin(drive.ang));
-      const want = tmp.set(drive.x, 0, drive.z).addScaledVector(fwd, -14); want.y = 8;
+      const want = tmp.set(drive.x, 0, drive.z).addScaledVector(fwd, -14); want.y = driveY + 7.5;
       camera.position.lerp(want, Math.min(1, 6 * dt));
-      camera.lookAt(tmp2.set(drive.x, 3, drive.z).addScaledVector(fwd, 6));
+      camera.lookAt(tmp2.set(drive.x, driveY + 2.5, drive.z).addScaledVector(fwd, 6));
     } else if (mode === 'tour') {
       tour.t += dt;
       const s = shotFor(tour.i);
@@ -301,5 +395,7 @@ export function setupNavigation(scene, camera, controls, city) {
     get driveSpeed() { return drive.speed; },
     get walkMoving() { return _walkMoving; },
     get walkRunning() { return _walkRunning; },
+    get playerX() { return mode === 'walk' ? walk.x : mode === 'drive' ? drive.x : controls.target.x; },
+    get playerZ() { return mode === 'walk' ? walk.z : mode === 'drive' ? drive.z : controls.target.z; },
   };
 }

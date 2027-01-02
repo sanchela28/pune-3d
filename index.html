@@ -69,6 +69,12 @@
       box-shadow: 0 2px 8px #0008; transition: opacity .2s;
       border: 1px solid rgba(240,178,60,.4);
     }
+    .label-area {
+      font-size: 22px; font-weight: 900; color: rgba(255,255,255,.75);
+      text-shadow: 0 2px 8px rgba(0,0,0,.7), 0 0 30px rgba(0,0,0,.4);
+      letter-spacing: 3px; text-transform: uppercase;
+      pointer-events: none;
+    }
 
     /* Road sign boards — highway style */
     .label-sign {
@@ -108,18 +114,34 @@
     /* Navigation bar (bottom) */
     #navbar {
       position: fixed; bottom: 0; left: 0; right: 0; z-index: 20;
-      display: flex; gap: 6px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
-      overflow-x: auto; scrollbar-width: none; pointer-events: auto;
+      display: flex; align-items: center;
+      padding: 0; pointer-events: auto;
+      background: linear-gradient(transparent, rgba(30,10,18,.85) 40%);
     }
-    #navbar::-webkit-scrollbar { display: none; }
+    #navbar-scroll {
+      display: flex; gap: 8px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+      overflow-x: auto; scrollbar-width: none; flex: 1;
+    }
+    #navbar-scroll::-webkit-scrollbar { display: none; }
+    #navbar-arrow {
+      flex: none; width: 36px; height: 36px; display: flex; align-items: center;
+      justify-content: center; font-size: 24px; font-weight: 900; color: var(--ink);
+      background: var(--panel); border-radius: 50%; margin-right: 10px;
+      cursor: pointer; box-shadow: 0 2px 8px #0006; transition: .15s;
+    }
+    #navbar-arrow:hover { background: var(--brass); color: #2a0c14; }
     .navbtn {
-      cursor: pointer; font-size: 15px; font-weight: 700; color: var(--ink); padding: 10px 18px;
+      cursor: pointer; font-size: 14px; font-weight: 700; color: var(--ink); padding: 10px 18px;
       background: var(--panel); border: none; border-radius: 23px; transition: .15s;
       white-space: nowrap; flex: none; box-shadow: 0 2px 10px #0006;
     }
+    .navbtn-place {
+      background: rgba(40,20,30,.75); font-size: 13px; padding: 8px 14px;
+      border: 1px solid rgba(240,178,60,.3);
+    }
     .navbtn:hover { background: #6b2438; }
     .navbtn.on { background: var(--brass); color: #2a0c14; }
-    @media (max-width: 760px) { .navbtn { padding: 9px 12px; font-size: 13px; } }
+    @media (max-width: 760px) { .navbtn { padding: 9px 12px; font-size: 13px; } .navbtn-place { font-size: 11px; padding: 7px 10px; } }
 
     /* Search */
     #searchbox { position: relative; width: 100%; }
@@ -209,6 +231,47 @@
     }
     .foot a { color: inherit; }
 
+    /* Map navigation controls (left side, below search) */
+    #map-controls {
+      position: fixed; left: 12px; z-index: 20;
+      display: flex; flex-direction: row; gap: 8px; align-items: flex-start;
+      top: 230px;
+    }
+    .mc-row {
+      display: flex; gap: 2px; background: var(--panel); border-radius: 22px;
+      padding: 3px; box-shadow: 0 2px 10px #0006;
+    }
+    .mc-btn {
+      width: 34px; height: 34px; display: flex; align-items: center; justify-content: center;
+      background: none; border: none; border-radius: 50%; cursor: pointer;
+      color: var(--ink); font-size: 16px; font-weight: 700; transition: .15s;
+    }
+    .mc-btn:hover { background: rgba(255,255,255,.12); }
+    .mc-btn:active { background: rgba(240,178,60,.3); }
+    .mc-btn.compass { color: var(--brass); font-size: 20px; }
+    .mc-zoom {
+      display: flex; flex-direction: column; gap: 2px;
+      background: var(--panel); border-radius: 22px; padding: 3px;
+      box-shadow: 0 2px 10px #0006;
+    }
+    .mc-zoom .mc-btn { font-size: 22px; }
+    .mc-tilt {
+      display: flex; flex-direction: column; align-items: center; gap: 4px;
+      background: var(--panel); border-radius: 22px; padding: 8px 6px;
+      box-shadow: 0 2px 10px #0006; width: 40px;
+    }
+    .mc-tilt-label { font-size: 9px; font-weight: 700; color: var(--soft); letter-spacing: .5px; }
+    .mc-tilt-track {
+      width: 6px; height: 60px; background: #6b2438; border-radius: 3px;
+      position: relative; cursor: pointer; touch-action: none;
+    }
+    .mc-tilt-thumb {
+      width: 18px; height: 18px; border-radius: 50%; background: var(--brass);
+      border: 2px solid rgba(255,255,255,.5); box-shadow: 0 2px 6px #0004;
+      position: absolute; left: 50%; transform: translate(-50%, -50%);
+      cursor: grab; touch-action: none;
+    }
+
     @media (max-width: 760px) {
       #left-panel { width: 200px; }
       #tools { top: 96px; }
@@ -217,6 +280,7 @@
       #left-panel .stats { font-size: 11px; }
       #left-panel .help { display: none; }
       canvas[id^="minimap"], .minimap { transform: scale(.8); transform-origin: bottom right; }
+      #map-controls { transform: scale(.85); transform-origin: top left; top: 200px; }
     }
   </style>
 </head>
@@ -228,8 +292,6 @@
       <div id="area-name" style="font-size:14px;font-weight:600;color:var(--brass);margin-top:4px;padding:3px 10px;background:rgba(58,19,32,.7);border-radius:6px;display:inline-block;"></div>
     </div>
     <!-- searchbox inserted here by JS -->
-    <div class="stats" id="stats">loading…</div>
-    <div class="help" id="helptext">Drag to move, pinch to zoom. W/A/S/D to fly.</div>
   </div>
   <div id="intro-overlay">
     <h2>पुणे</h2>

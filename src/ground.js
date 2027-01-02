@@ -76,7 +76,7 @@ export function createGroundTexture(city) {
   }
 
   // water — blue patches
-  g.fillStyle = '#7aaa8a';
+  g.fillStyle = '#4a80b0';
   for (const w of city.water) {
     if (!w.pts || w.pts.length < 3) continue;
     g.beginPath();
