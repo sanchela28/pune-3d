@@ -53,12 +53,18 @@ export function setupUI(ctx) {
   const input = document.createElement('input'); input.type = 'text';
   input.placeholder = I18N.en.search; input.autocomplete = 'off';
   const results = document.createElement('div'); results.id = 'searchresults';
-  wrap.appendChild(input); wrap.appendChild(results); document.body.appendChild(wrap);
+  wrap.appendChild(input); wrap.appendChild(results);
+  const leftPanel = document.getElementById('left-panel');
+  const statsEl = document.getElementById('stats');
+  leftPanel.insertBefore(wrap, statsEl);
 
   function flyTo(x, z) {
     if (nav.mode !== 'orbit') nav.setMode('orbit');
+    const isFC = !!city.meta.full_city;
+    const off = isFC ? 300 : 55;
+    const h = isFC ? 250 : 42;
     controls.target.set(x, 6, z);
-    camera.position.set(x + 55, 42, z + 55);
+    camera.position.set(x + off, h, z + off);
   }
   function renderResults(q) {
     results.innerHTML = '';
@@ -112,7 +118,7 @@ export function setupUI(ctx) {
   function applyLang() {
     const d = I18N[lang];
     document.querySelector('#hud h1').textContent = d.title;
-    const help = document.querySelector('#hud .help'); if (help) help.innerHTML = d.help;
+    const help = document.getElementById('helptext'); if (help) help.innerHTML = d.help;
     input.placeholder = d.search;
     document.querySelectorAll('.navbtn').forEach(b => { if (d[b.dataset.m]) b.textContent = d[b.dataset.m]; });
     document.querySelectorAll('.timebtn').forEach(b => { if (d[b.dataset.t]) b.textContent = d[b.dataset.t]; });

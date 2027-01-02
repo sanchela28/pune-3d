@@ -10,20 +10,94 @@ export function setupNavigation(scene, camera, controls, city) {
   addEventListener('keyup', e => (keys[e.key.toLowerCase()] = false));
 
   const b = city.meta.bounds;
-  const cx = (b.minx + b.maxx) / 2, cz = (b.minz + b.maxz) / 2;
+  const isFC = !!city.meta.full_city;
+  // Shivajinagar Railway Station as default walk start for full city
+  const SHIVAJI_X = 146.2, SHIVAJI_Z = 1402.9;
+  const cx = isFC ? SHIVAJI_X : (b.minx + b.maxx) / 2;
+  const cz = isFC ? SHIVAJI_Z : (b.minz + b.maxz) / 2;
 
-  // ---- player car (for drive) ----
+  // ---- player car (SUV / crossover) ----
   const car = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.1, 2),
-    new THREE.MeshStandardMaterial({ color: '#d94f4f', roughness: 0.4, metalness: 0.4 }));
-  body.position.y = 0.8; body.castShadow = true; car.add(body);
-  const cab = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.9, 1.7),
-    new THREE.MeshStandardMaterial({ color: '#8fb0c4', roughness: 0.2, metalness: 0.3 }));
-  cab.position.set(-0.2, 1.6, 0); car.add(cab);
-  for (const [wx, wz] of [[1.5,1],[1.5,-1],[-1.5,1],[-1.5,-1]]) {
-    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.5,0.4,10),
-      new THREE.MeshStandardMaterial({ color:'#111' }));
-    w.rotation.x = Math.PI/2; w.position.set(wx,0.5,wz); car.add(w);
+  const matBody = new THREE.MeshStandardMaterial({ color: '#e8e4dc', roughness: 0.35, metalness: 0.5 });
+  const matGlass = new THREE.MeshStandardMaterial({ color: '#1a2a3a', roughness: 0.05, metalness: 0.8, opacity: 0.7, transparent: true });
+  const matDark = new THREE.MeshStandardMaterial({ color: '#1a1a1a', roughness: 0.6, metalness: 0.3 });
+  const matChrome = new THREE.MeshStandardMaterial({ color: '#c0c0c0', roughness: 0.1, metalness: 0.9 });
+  const matRed = new THREE.MeshStandardMaterial({ color: '#cc2222', roughness: 0.3, metalness: 0.4, emissive: '#440000' });
+  const matHead = new THREE.MeshStandardMaterial({ color: '#ffffee', roughness: 0.1, metalness: 0.5, emissive: '#333320' });
+
+  // lower body (sill / skirt)
+  const sill = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.4, 2.1), matDark);
+  sill.position.y = 0.5; car.add(sill);
+  // main body
+  const mainBody = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.7, 2.05), matBody);
+  mainBody.position.y = 0.95; mainBody.castShadow = true; car.add(mainBody);
+  // hood (front slope)
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 1.9), matBody);
+  hood.position.set(1.3, 1.32, 0); hood.rotation.z = -0.12; car.add(hood);
+  // cabin / greenhouse
+  const cabinGeo = new THREE.BoxGeometry(2.4, 0.85, 1.85);
+  const cabin = new THREE.Mesh(cabinGeo, matBody);
+  cabin.position.set(-0.15, 1.72, 0); cabin.castShadow = true; car.add(cabin);
+  // roof
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.06, 1.8), matBody);
+  roof.position.set(-0.15, 2.18, 0); car.add(roof);
+  // roof rails
+  for (const side of [-1, 1]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.07, 0.07), matChrome);
+    rail.position.set(-0.15, 2.24, side * 0.85); car.add(rail);
+  }
+  // windshield (front glass, angled)
+  const ws = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.78, 1.7), matGlass);
+  ws.position.set(1.0, 1.7, 0); ws.rotation.z = -0.45; car.add(ws);
+  // rear window (angled)
+  const rw = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.72, 1.6), matGlass);
+  rw.position.set(-1.3, 1.65, 0); rw.rotation.z = 0.35; car.add(rw);
+  // side windows
+  for (const side of [-1, 1]) {
+    // front side window
+    const sw1 = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.55, 0.06), matGlass);
+    sw1.position.set(0.5, 1.72, side * 0.94); car.add(sw1);
+    // rear side window
+    const sw2 = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.55, 0.06), matGlass);
+    sw2.position.set(-0.5, 1.72, side * 0.94); car.add(sw2);
+    // B-pillar between windows
+    const bp = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.7, 0.06), matDark);
+    bp.position.set(0.0, 1.72, side * 0.95); car.add(bp);
+    // fender flare (SUV wheel arch)
+    const ff1 = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.2, 0.12), matDark);
+    ff1.position.set(1.4, 0.65, side * 1.05); car.add(ff1);
+    const ff2 = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.2, 0.12), matDark);
+    ff2.position.set(-1.4, 0.65, side * 1.05); car.add(ff2);
+  }
+  // front grille
+  const grille = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.35, 1.4), matDark);
+  grille.position.set(2.32, 0.95, 0); car.add(grille);
+  const grilleChrome = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.38, 1.5), matChrome);
+  grilleChrome.position.set(2.33, 0.95, 0); car.add(grilleChrome);
+  // headlights
+  for (const side of [-1, 1]) {
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, 0.4), matHead);
+    hl.position.set(2.33, 1.05, side * 0.8); car.add(hl);
+  }
+  // taillights
+  for (const side of [-1, 1]) {
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.2, 0.35), matRed);
+    tl.position.set(-2.3, 1.05, side * 0.78); car.add(tl);
+  }
+  // front bumper
+  const fb = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.3, 2.1), matDark);
+  fb.position.set(2.35, 0.55, 0); car.add(fb);
+  // rear bumper
+  const rb = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.3, 2.1), matDark);
+  rb.position.set(-2.35, 0.55, 0); car.add(rb);
+  // wheels with rims
+  for (const [wx, wz] of [[1.4, 1.05], [1.4, -1.05], [-1.4, 1.05], [-1.4, -1.05]]) {
+    const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.32, 16),
+      new THREE.MeshStandardMaterial({ color: '#111', roughness: 0.9 }));
+    tire.rotation.x = Math.PI / 2; tire.position.set(wx, 0.42, wz); car.add(tire);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.34, 8),
+      matChrome);
+    rim.rotation.x = Math.PI / 2; rim.position.set(wx, 0.42, wz); car.add(rim);
   }
   car.visible = false; scene.add(car);
   const drive = { x: cx, z: cz, ang: 0, speed: 0 };
@@ -47,15 +121,32 @@ export function setupNavigation(scene, camera, controls, city) {
   });
   canvas.addEventListener('wheel', e => { if (mode === 'walk') { walk.dist = Math.max(3.5, Math.min(18, walk.dist + e.deltaY * 0.01)); } }, { passive: true });
 
-  // ---- city tour ----
-  const shots = (city.landmarks.length ? city.landmarks.map(l => l.c) : [])
-    .concat([[cx, cz]]);
-  const tour = { i: 0, t: 0, dur: 4.5, from: new THREE.Vector3(), fromT: new THREE.Vector3() };
+  // ---- city tour (named Pune landmarks) ----
+  const TOUR_STOPS = [
+    { name: 'Baner Hills', x: -6269, z: -1580 },
+    { name: 'Dagdusheth Halwai Ganpati', x: 500, z: 2750 },
+    { name: 'Shaniwar Wada', x: 551, z: 2846 },
+    { name: 'Kharadi Bypass', x: 8500, z: -1800 },
+    { name: 'Wakad', x: -9756, z: -5042 },
+    { name: 'Phoenix Mall, Viman Nagar', x: 7214, z: -2535 },
+    { name: 'Pune University Circle', x: -2409, z: 295 },
+    { name: 'Koregaon Park', x: 2577, z: 1795 },
+    { name: 'Hinjawadi IT Park', x: -10944, z: -5117 },
+  ];
+  const shots = TOUR_STOPS.map(s => [s.x, s.z]);
+  const tour = { i: 0, t: 0, flyDur: 4.0, holdDur: 10.0, phase: 'fly', from: new THREE.Vector3(), fromT: new THREE.Vector3(), label: null };
 
   function shotFor(i) {
-    const [sx, sz] = shots[i % shots.length];
-    return { pos: new THREE.Vector3(sx + 45, 38, sz + 45), target: new THREE.Vector3(sx, 8, sz) };
+    const idx = i % shots.length;
+    const [sx, sz] = shots[idx];
+    return { pos: new THREE.Vector3(sx + 60, 50, sz + 60), target: new THREE.Vector3(sx, 8, sz), name: TOUR_STOPS[idx].name };
   }
+
+  // tour label overlay
+  const tourLabel = document.createElement('div');
+  tourLabel.id = 'tour-label';
+  tourLabel.style.cssText = 'position:fixed;top:60px;left:50%;transform:translateX(-50%);padding:12px 28px;background:rgba(58,19,32,0.92);color:#f0b23c;font-size:20px;font-weight:bold;border-radius:8px;border:2px solid #f0b23c;z-index:999;display:none;text-align:center;pointer-events:none;text-shadow:0 1px 3px rgba(0,0,0,0.5);';
+  document.body.appendChild(tourLabel);
 
   function setMode(m) {
     mode = m;
@@ -63,6 +154,7 @@ export function setupNavigation(scene, camera, controls, city) {
     car.visible = (m === 'drive');
     cc.group.visible = (m === 'walk');
     joy.setVisible(m === 'walk' || m === 'drive');
+    tourLabel.style.display = (m === 'tour') ? '' : 'none';
     document.querySelectorAll('.navbtn').forEach(x => x.classList.toggle('on', x.dataset.m === m));
     if (m === 'walk') {
       const f = coll.nearestFree(controls.target.x, controls.target.z);
@@ -76,10 +168,23 @@ export function setupNavigation(scene, camera, controls, city) {
       camera.position.set(walk.x + off.x, 1.3 + off.y, walk.z + off.z);
       camera.lookAt(walk.x, 1.3, walk.z);
     } else if (m === 'drive') {
-      const f = coll.nearestFree(controls.target.x, controls.target.z);
-      drive.x = f.x; drive.z = f.z; drive.ang = 0; drive.speed = 0;
+      // spawn car on nearest road
+      let bestD = Infinity, bestX = controls.target.x, bestZ = controls.target.z, bestAng = 0;
+      for (const r of city.roads) {
+        if (r.pts.length < 2) continue;
+        for (let i = 0; i < r.pts.length - 1; i++) {
+          const mx = (r.pts[i][0] + r.pts[i+1][0]) / 2;
+          const mz = (r.pts[i][1] + r.pts[i+1][1]) / 2;
+          const d = (mx - controls.target.x) ** 2 + (mz - controls.target.z) ** 2;
+          if (d < bestD) {
+            bestD = d; bestX = mx; bestZ = mz;
+            bestAng = Math.atan2(r.pts[i+1][1] - r.pts[i][1], r.pts[i+1][0] - r.pts[i][0]);
+          }
+        }
+      }
+      drive.x = bestX; drive.z = bestZ; drive.ang = bestAng; drive.speed = 0;
     } else if (m === 'tour') {
-      tour.i = 0; tour.t = tour.dur; tour.from.copy(camera.position);
+      tour.i = 0; tour.t = 0; tour.phase = 'fly'; tour.from.copy(camera.position);
       tour.fromT.copy(controls.target);
     }
   }
@@ -103,7 +208,7 @@ export function setupNavigation(scene, camera, controls, city) {
     if (mode !== 'walk') { _walkMoving = false; _walkRunning = false; }
     if (mode === 'walk') {
       const run = keys['shift'] || joy.magnitude > 0.85;
-      const sp = (run ? 9 : 4.5) * dt;
+      const sp = (run ? 28 : 16) * dt;
       // camera-relative horizontal axes
       fwd.set(-Math.cos(walk.camYaw), 0, -Math.sin(walk.camYaw)); // toward where camera looks
       right.set(Math.sin(walk.camYaw), 0, -Math.cos(walk.camYaw));
@@ -133,7 +238,7 @@ export function setupNavigation(scene, camera, controls, city) {
       let cur = cc.group.rotation.y, want = -walk.facing;
       let diff = ((want - cur + Math.PI) % (Math.PI*2)) - Math.PI;
       cc.group.rotation.y = cur + diff * Math.min(1, 12 * dt);
-      cc.group.position.set(walk.x, cc.group.position.y, walk.z);
+      cc.group.position.set(walk.x, 0.5, walk.z);
       cc.update(dt, moving, run ? 100 : 55);
       // 3rd-person camera behind character
       const off = tmp2.set(Math.cos(walk.camPitch)*Math.cos(walk.camYaw),
@@ -141,7 +246,7 @@ export function setupNavigation(scene, camera, controls, city) {
       camera.position.lerp(new THREE.Vector3(walk.x + off.x, 1.3 + off.y, walk.z + off.z), Math.min(1, 10*dt));
       camera.lookAt(walk.x, 1.3, walk.z);
     } else if (mode === 'drive') {
-      const accel = 42, maxv = 70, steerRate = 1.9;
+      const accel = 18, maxv = 30, steerRate = 2.2;
       // throttle & steer from keyboard OR joystick
       let throttle = (keys['w']||keys['arrowup']?1:0) - (keys['s']||keys['arrowdown']?1:0);
       let steer = (keys['a']||keys['arrowleft']?1:0) - (keys['d']||keys['arrowright']?1:0);
@@ -160,19 +265,34 @@ export function setupNavigation(scene, camera, controls, city) {
         else if (!coll.blocked(drive.x, ndz)) drive.z = ndz;
         else drive.speed = 0; // hit a wall head-on
       }
-      car.position.set(drive.x, 0, drive.z); car.rotation.y = -drive.ang;
+      car.position.set(drive.x, 0.5, drive.z); car.rotation.y = -drive.ang;
       fwd.set(Math.cos(drive.ang), 0, Math.sin(drive.ang));
-      const want = tmp.set(drive.x, 0, drive.z).addScaledVector(fwd, -13); want.y = 7;
+      const want = tmp.set(drive.x, 0, drive.z).addScaledVector(fwd, -14); want.y = 8;
       camera.position.lerp(want, Math.min(1, 6 * dt));
-      camera.lookAt(tmp2.set(drive.x, 2.5, drive.z).addScaledVector(fwd, 5));
+      camera.lookAt(tmp2.set(drive.x, 3, drive.z).addScaledVector(fwd, 6));
     } else if (mode === 'tour') {
       tour.t += dt;
-      const s = shotFor(tour.i); const k = Math.min(1, tour.t / tour.dur);
-      const e = k < 0.5 ? 2*k*k : 1-Math.pow(-2*k+2,2)/2; // ease in-out
-      camera.position.lerpVectors(tour.from, s.pos, e);
-      controls.target.lerpVectors(tour.fromT, s.target, e);
-      camera.lookAt(controls.target);
-      if (tour.t >= tour.dur) { tour.i++; tour.t = 0; tour.from.copy(camera.position); tour.fromT.copy(controls.target); }
+      const s = shotFor(tour.i);
+      tourLabel.textContent = '📍 ' + s.name;
+      tourLabel.style.display = '';
+      if (tour.phase === 'fly') {
+        const k = Math.min(1, tour.t / tour.flyDur);
+        const e = k < 0.5 ? 2*k*k : 1-Math.pow(-2*k+2,2)/2;
+        camera.position.lerpVectors(tour.from, s.pos, e);
+        controls.target.lerpVectors(tour.fromT, s.target, e);
+        camera.lookAt(controls.target);
+        if (tour.t >= tour.flyDur) { tour.phase = 'hold'; tour.t = 0; }
+      } else {
+        camera.position.copy(s.pos);
+        controls.target.copy(s.target);
+        camera.lookAt(controls.target);
+        if (tour.t >= tour.holdDur) {
+          tour.i++;
+          if (tour.i >= shots.length) { setMode('orbit'); return; }
+          tour.t = 0; tour.phase = 'fly';
+          tour.from.copy(camera.position); tour.fromT.copy(controls.target);
+        }
+      }
     }
   }
 

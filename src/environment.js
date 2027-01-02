@@ -1,19 +1,33 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-// ---------- SKY DOME (gradient, day/night uniforms) ----------
+// ---------- SKY DOME (bright realistic gradient with horizon haze) ----------
 export function createSky(scene) {
-  const geo = new THREE.SphereGeometry(4000, 32, 16);
+  const geo = new THREE.SphereGeometry(5000, 32, 20);
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
     uniforms: {
-      top: { value: new THREE.Color('#163a63') },
-      bottom: { value: new THREE.Color('#e0a85c') },
-      offset: { value: 180 }, exponent: { value: 0.7 },
+      top: { value: new THREE.Color('#4a8ad0') },
+      bottom: { value: new THREE.Color('#e8e0d0') },
+      offset: { value: 160 }, exponent: { value: 0.5 },
     },
     vertexShader: `varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0);} `,
-    fragmentShader: `uniform vec3 top; uniform vec3 bottom; uniform float offset; uniform float exponent; varying vec3 vP;
-      void main(){ float h = normalize(vP + vec3(0.0, offset, 0.0)).y; float t = pow(max(h,0.0), exponent); gl_FragColor = vec4(mix(bottom, top, t), 1.0);} `,
+    fragmentShader: `
+      uniform vec3 top; uniform vec3 bottom; uniform float offset; uniform float exponent;
+      varying vec3 vP;
+      void main(){
+        vec3 n = normalize(vP + vec3(0.0, offset, 0.0));
+        float h = n.y;
+        float t = pow(max(h, 0.0), exponent);
+        vec3 sky = mix(bottom, top, t);
+        // horizon haze: bright band near horizon
+        float haze = exp(-abs(h) * 8.0) * 0.3;
+        sky += vec3(haze * 0.9, haze * 0.85, haze * 0.75);
+        // slight warm tint at very low horizon
+        float warmth = exp(-abs(h) * 20.0) * 0.12;
+        sky += vec3(warmth * 0.8, warmth * 0.4, 0.0);
+        gl_FragColor = vec4(sky, 1.0);
+      }`,
   });
   const sky = new THREE.Mesh(geo, mat);
   scene.add(sky);
@@ -31,17 +45,22 @@ function pip(x, z, poly) {
   return inside;
 }
 export function createTrees(scene, city) {
-  // one tree geometry (trunk + 2 foliage cones) with vertex colors
+  const isFullCity = !!city.meta.full_city;
+
+  // lush rounded canopy tree (trunk + 3 overlapping spheres for full foliage)
   const parts = [];
-  const trunk = new THREE.CylinderGeometry(0.35, 0.5, 3, 6); trunk.translate(0, 1.5, 0);
+  const trunk = new THREE.CylinderGeometry(0.3, 0.5, 4, 6); trunk.translate(0, 2, 0);
   paint(trunk, '#5a4326'); parts.push(trunk);
-  const f1 = new THREE.ConeGeometry(2.3, 4.5, 7); f1.translate(0, 5, 0); paint(f1, '#2f5a33'); parts.push(f1);
-  const f2 = new THREE.ConeGeometry(1.6, 3.2, 7); f2.translate(0, 7.3, 0); paint(f2, '#3a6b40'); parts.push(f2);
+  const c1 = new THREE.SphereGeometry(3.2, 8, 6); c1.translate(0, 6.5, 0); paint(c1, '#2a6a28'); parts.push(c1);
+  const c2 = new THREE.SphereGeometry(2.6, 8, 6); c2.translate(1.2, 7.8, 0.8); paint(c2, '#3a7a35'); parts.push(c2);
+  const c3 = new THREE.SphereGeometry(2.2, 8, 6); c3.translate(-0.8, 8.2, -0.6); paint(c3, '#2e6e30'); parts.push(c3);
   const tree = mergeGeometries(parts, false);
 
-  // sample positions inside park polygons
+  // positions: parks + road-side trees
   const mats = [];
   const m = new THREE.Matrix4(); const q = new THREE.Quaternion();
+
+  // park trees
   for (const p of city.parks) {
     if (p.pts.length < 3) continue;
     const xs = p.pts.map(a => a[0]), zs = p.pts.map(a => a[1]);
@@ -57,9 +76,39 @@ export function createTrees(scene, city) {
       mats.push(m.clone());
     }
   }
+
+  // road-side trees along major roads (skip in full-city for performance)
+  if (!isFullCity) {
+    const majorTypes = new Set(['trunk', 'primary', 'secondary']);
+    for (const r of city.roads) {
+      if (!majorTypes.has(r.t) || r.pts.length < 3 || r.w < 8) continue;
+      let accDist = 0;
+      for (let i = 0; i < r.pts.length - 1; i++) {
+        const [x1, z1] = r.pts[i], [x2, z2] = r.pts[i + 1];
+        const segLen = Math.hypot(x2 - x1, z2 - z1);
+        accDist += segLen;
+        if (accDist > 25) {
+          accDist = 0;
+          const ang = Math.atan2(z2 - z1, x2 - x1);
+          const side = r.w / 2 + 4;
+          const nx = Math.sin(ang) * side, nz = -Math.cos(ang) * side;
+          const s = 0.6 + Math.random() * 0.5;
+          q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.random() * 6.28);
+          m.compose(new THREE.Vector3(x2 + nx, 0, z2 + nz), q, new THREE.Vector3(s, s, s));
+          mats.push(m.clone());
+          // opposite side (50% chance)
+          if (Math.random() > 0.5) {
+            m.compose(new THREE.Vector3(x2 - nx, 0, z2 - nz), q, new THREE.Vector3(s, s, s));
+            mats.push(m.clone());
+          }
+        }
+      }
+    }
+  }
+
   if (!mats.length) return null;
   const inst = new THREE.InstancedMesh(tree,
-    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), mats.length);
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), mats.length);
   mats.forEach((mm, i) => inst.setMatrixAt(i, mm));
   inst.castShadow = true; inst.receiveShadow = true;
   scene.add(inst);

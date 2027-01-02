@@ -18,8 +18,8 @@ export function createGroundTexture(city) {
   function toX(wx) { return ((wx - ox) / worldW) * SIZE; }
   function toY(wz) { return ((wz - oz) / worldH) * SIZE; }
 
-  // base: warm earthy Pune terrain
-  g.fillStyle = '#8a7558';
+  // base: green-brown terrain (like Bareilly's grass ground)
+  g.fillStyle = '#7a9a60';
   g.fillRect(0, 0, SIZE, SIZE);
 
   // subtle noise grain
@@ -48,8 +48,8 @@ export function createGroundTexture(city) {
     }
   }
 
-  // parks — green patches
-  g.fillStyle = '#4a6e3a';
+  // parks — bright green patches
+  g.fillStyle = '#5a9a3a';
   for (const park of city.parks) {
     if (!park.pts || park.pts.length < 3) continue;
     g.beginPath();
@@ -76,7 +76,7 @@ export function createGroundTexture(city) {
   }
 
   // water — blue patches
-  g.fillStyle = '#2a5a7a';
+  g.fillStyle = '#7aaa8a';
   for (const w of city.water) {
     if (!w.pts || w.pts.length < 3) continue;
     g.beginPath();
@@ -88,7 +88,7 @@ export function createGroundTexture(city) {
     g.fill();
   }
 
-  // roads — dark grey strips
+  // roads — medium grey strips
   const roadTypes = {
     trunk: 5.5, primary: 4.5, secondary: 3.5, tertiary: 2.8,
     residential: 2.0, living_street: 1.8, unclassified: 1.6, service: 1.2,
@@ -98,7 +98,7 @@ export function createGroundTexture(city) {
 
   // road outlines (skip for full city — too many)
   if (!isFullCity) {
-    g.strokeStyle = '#1a1a1a';
+    g.strokeStyle = '#5a5a5a';
     for (const road of city.roads) {
       if (!road.pts || road.pts.length < 2) continue;
       const w = (roadTypes[road.t] || 1.5) * (SIZE / worldW) * 1.4;
@@ -113,7 +113,7 @@ export function createGroundTexture(city) {
   }
 
   // road fill (only major roads for full city)
-  g.strokeStyle = '#3d3d3d';
+  g.strokeStyle = '#6a6a6a';
   const majorTypes = new Set(['motorway','trunk','primary','secondary','tertiary']);
   for (const road of city.roads) {
     if (!road.pts || road.pts.length < 2) continue;
@@ -158,10 +158,10 @@ export function createGroundTexture(city) {
   }
   g.setLineDash([]);
 
-  // edge fade to darker around borders
-  const edgeGrad = g.createRadialGradient(SIZE / 2, SIZE / 2, SIZE * 0.3, SIZE / 2, SIZE / 2, SIZE * 0.72);
+  // very subtle edge fade
+  const edgeGrad = g.createRadialGradient(SIZE / 2, SIZE / 2, SIZE * 0.42, SIZE / 2, SIZE / 2, SIZE * 0.72);
   edgeGrad.addColorStop(0, 'rgba(0,0,0,0)');
-  edgeGrad.addColorStop(1, 'rgba(10,14,20,0.55)');
+  edgeGrad.addColorStop(1, 'rgba(60,50,40,0.1)');
   g.fillStyle = edgeGrad;
   g.fillRect(0, 0, SIZE, SIZE);
 

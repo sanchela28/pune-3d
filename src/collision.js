@@ -1,14 +1,54 @@
-// Fast building collision via a rasterized occupancy grid.
-// blocked(x,z) -> true if that world point is inside a building/landmark.
 export function createCollision(city) {
-  // full-city mode: skip collision (102K buildings across 25km = grid too large)
-  if (city.meta.full_city) {
-    return {
-      blocked() { return false; },
-      nearestFree(x, z) { return { x, z }; },
-    };
+  const isFullCity = !!city.meta.full_city;
+  const b = city.meta.bounds, pad = 60;
+
+  // full-city mode: spatial hash for box buildings [cx, cz, w, d, h]
+  if (isFullCity) {
+    const TILE = 30;
+    const hash = new Map();
+    const key = (tx, tz) => tx + ',' + tz;
+
+    for (const bd of city.buildings) {
+      const cx = bd[0], cz = bd[1], hw = bd[2] / 2 + 0.5, hd = bd[3] / 2 + 0.5;
+      const t0x = Math.floor((cx - hw) / TILE), t1x = Math.floor((cx + hw) / TILE);
+      const t0z = Math.floor((cz - hd) / TILE), t1z = Math.floor((cz + hd) / TILE);
+      for (let tx = t0x; tx <= t1x; tx++) {
+        for (let tz = t0z; tz <= t1z; tz++) {
+          const k = key(tx, tz);
+          let list = hash.get(k);
+          if (!list) { list = []; hash.set(k, list); }
+          list.push(cx - hw, cz - hd, cx + hw, cz + hd);
+        }
+      }
+    }
+
+    function blocked(x, z) {
+      const tx = Math.floor(x / TILE), tz = Math.floor(z / TILE);
+      const list = hash.get(key(tx, tz));
+      if (!list) return false;
+      for (let i = 0; i < list.length; i += 4) {
+        if (x >= list[i] && z >= list[i + 1] && x <= list[i + 2] && z <= list[i + 3]) return true;
+      }
+      return false;
+    }
+
+    function nearestFree(x, z) {
+      if (!blocked(x, z)) return { x, z };
+      for (let ring = 1; ring < 40; ring++) {
+        for (let a = 0; a < 360; a += 15) {
+          const nx = x + Math.cos(a * Math.PI / 180) * ring * 3;
+          const nz = z + Math.sin(a * Math.PI / 180) * ring * 3;
+          if (!blocked(nx, nz)) return { x: nx, z: nz };
+        }
+      }
+      return { x, z };
+    }
+
+    return { blocked, nearestFree };
   }
-  const b = city.meta.bounds, pad = 60, CELL = 2;
+
+  // area mode: rasterized occupancy grid
+  const CELL = 2;
   const minx = b.minx - pad, minz = b.minz - pad;
   const w = (b.maxx - b.minx) + pad * 2, d = (b.maxz - b.minz) + pad * 2;
   const cols = Math.ceil(w / CELL), rows = Math.ceil(d / CELL);
@@ -44,7 +84,6 @@ export function createCollision(city) {
     if (c < 0 || r < 0 || c >= cols || r >= rows) return false;
     return grid[idx(c, r)] === 1;
   }
-  // nearest open point (spiral search) — used to un-stick a spawn inside a building
   function nearestFree(x, z) {
     if (!blocked(x, z)) return { x, z };
     for (let ring = 1; ring < 60; ring++) {
